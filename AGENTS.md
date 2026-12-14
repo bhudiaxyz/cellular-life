@@ -10,7 +10,7 @@ Instructions for coding agents working in this repository. Explicit user instruc
   - `npm run typecheck`.
   - `npm run check`: headless asserts in `scripts/check.ts` (worlds, terraforming invariants, rules, AI games, GPU tiers). This is the test suite; there is no test framework.
   - `npm run build`.
-  - `python scripts/smoke.py`: Playwright browser smoke test (desktop, tablets and phones in both orientations, including the whole tutorial); needs `npm run preview` running.
+  - There is currently no browser smoke-test script; use `npm run build` for entry-point and bundling changes.
   - `npm run format`: Prettier (run it on the files you touch only).
 - `src/core/` is pure (no DOM, no three.js) so it runs headless in `scripts/check.ts`. `src/render/` reads game state and never writes it.
 - Terrain must keep the one-step rule (`core/world.ts`): every edit goes through `raise` / `lower` (or uses `relax`). `npm run check` asserts it.
@@ -25,10 +25,9 @@ Instructions for coding agents working in this repository. Explicit user instruc
 - Particles: ask for an effect by name (`view.fx.play`) and add looks as presets in `render/fx.ts`; terrain changes already make their own digging particles. Keep them small, few and dim.
 - New mechanics a newcomer must learn get a tutorial step (`ui/tutorial.ts`) as well as How to play.
 - New building models or nature varieties need a How to play carousel entry (`ui/menu.ts`) so players can recognise them.
-- Rendering quality is tiered (`render/tier.ts`); test with `?tier=high|mobile-high|mid|low`. The touch layout comes from `pointer: coarse` CSS in `src/styles.css`.
+- The app renders through `src/automata/renderer.ts`; keep touch layouts in `src/styles.css`.
 - Keep the `tl-save` localStorage format backward-compatible (`store/local_scores.ts`: reached, won, stars, daily, mode, losses, seenHelp, name, scores, quality, lefty). Add fields with defaults; never rename or repurpose one. Don't invalidate players' progress.
 - Keep the frame loop's idle behaviour (main.ts, CONTRIBUTING.md §15): anything that starts animation from outside the frame loop must call `wake()`.
-- Main menu (`ui/menu.ts` `renderMainMenu`, the splash in `index.html` / `src/styles.css`): never more than two columns; Options is always the last item, at the foot; the best line (`.ls-best`) always sits between the tagline and the menu, with clear space below the tagline. `scripts/smoke.py` asserts all three.
 - All worlds, names, characters, art, sound and music are original. Don't copy layouts, names or assets from existing games.
 
 ## Working

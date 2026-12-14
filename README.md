@@ -9,12 +9,13 @@ A browser-based interactive 3D cellular automata: seed the voxels, define the ru
 
 ```sh
 npm install
-npm run dev      # http://localhost:5421/cellular-life/
+npm run dev      # http://localhost:5031/cellular-life/
+npm run check    # deterministic simulation and rules checks
 npm run build    # production build in dist/
 ```
 
-The game picks a graphics tier for your device, from high-end desktops down to phones seven or
-eight years old. Add `?tier=high|mobile-high|mid|low|very-low` to the URL to force one.
+The WebGL renderer caps the device pixel ratio at 2 to limit drawing-buffer cost on high-density
+screens.
 
 
 ## License

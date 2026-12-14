@@ -42,7 +42,7 @@ export class AutomataRenderer {
     private cellIndices: Int32Array;
     private max: number;
     private palette = PALETTES["Automata"];
-    private states = new Uint8Array();
+    private states: Uint8Array = new Uint8Array();
     private size = 0;
     private spatial = false;
     private canvas: HTMLCanvasElement;

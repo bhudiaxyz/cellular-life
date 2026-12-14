@@ -21,13 +21,14 @@ export function tickChunkedWorld(
         if (kind === MATERIAL_ID.water) {
             const parity = (x + y + z + generation) & 1,
                 dirs = parity ? [-1, 1] : [1, -1];
+            // Read the updated world so two water cells cannot claim the same destination.
             for (const dx of dirs) {
-                if (world.get(x + dx, y, z) === 0) {
+                if (moved.get(x + dx, y, z) === 0) {
                     moved.set(x, y, z, 0);
                     moved.set(x + dx, y, z, kind);
                     break;
                 }
-                if (world.get(x, y, z + dx) === 0) {
+                if (moved.get(x, y, z + dx) === 0) {
                     moved.set(x, y, z, 0);
                     moved.set(x, y, z + dx, kind);
                     break;

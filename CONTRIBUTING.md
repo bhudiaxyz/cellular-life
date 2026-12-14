@@ -33,7 +33,7 @@ The structure, style and much of the code come from the sibling projects:
 
 | From | Reused as |
 | --- | --- |
-| mayhem-miner | `rng` (`core/math.ts`), the voxel mesher (`render/voxel.ts`) and joint rig (`render/characters.ts`), `render/tier.ts`, the composer / Governor / context-loss handling in `render/view.ts`, `render/preview.ts`, `ui/menu.ts` (main menu, sheets, spatial focus, pager, carousels), `fx/audio.ts` (synth and scheduler), the pooled particles in `fx/effects.ts`, the `main.ts` flow, `scripts/ts-resolve.mjs`, `scripts/smoke.py` |
+| mayhem-miner | `rng` (`core/math.ts`), the voxel mesher (`render/voxel.ts`) and joint rig (`render/characters.ts`), `render/tier.ts`, the composer / Governor / context-loss handling in `render/view.ts`, `render/preview.ts`, `ui/menu.ts` (main menu, sheets, spatial focus, pager, carousels), `fx/audio.ts` (synth and scheduler), the pooled particles in `fx/effects.ts`, the `main.ts` flow and `scripts/ts-resolve.mjs` |
 | voxel-planet | value noise and fbm (`core/noise.ts`), `fx/clouds.ts` (instanced voxel clouds) and `fx/birds.ts` (flocks), ported with a `scale` option and changed to the macro / micro voxel look (§9) |
 | thrust-force | the tier rules (via mayhem-miner), the banded difficulty curve (with mayhem-miner, `core/difficulty.ts`) and the procedural-name approach (`worldName`) |
 | voxel-planet (tiers) | the fifth `very-low` tier, its mobile GPU classification and its world-detail knobs (clouds, birds, ground / foliage detail) in `render/tier.ts` |
@@ -569,11 +569,7 @@ The view controls work on every device:
 
 The `#view-ctl` buttons (turn, tilt, zoom; hold to repeat; overlay, speed, follow; ⌂ resets) are shown on desktop and
 touch alike: a column on the right edge on desktop, a 2-column grid under the pause button in
-touch portrait, a row along the bottom centre in touch landscape. Menus are plain buttons (`ui/menu.ts`) driven by mouse,
-touch, arrows and gamepad. The main menu keeps three rules, asserted by `scripts/smoke.py`: at most two
-columns (`--menu-cols`), Options always last (`MENU_LAST`, moved to the end by `renderMainMenu`),
-and the best line (`.ls-best`, hidden while empty) between the tagline and the menu, 20 px below
-the tagline.
+touch portrait, a row along the bottom centre in touch landscape.
 
 **Feedback.** Event sounds come from where they happen (`sfxAt` in `fx/audio.ts`, `hear` in
 main.ts): panned by where they lie across the screen (at most `PAN`) and fading with distance from
@@ -657,29 +653,9 @@ controls and of the screen centre. A tutorial win records no world, but marks he
 
 ## 12. Checks and tooling
 
-- `npm run check` (`scripts/check.ts`) covers (see also §13 and §14):
-  - worlds 0-39: land share, the one-step rule, starts, names
-  - terraforming invariants
-  - settlement levels, ruin, influence, mana, combat
-  - undergrowth, specialist roles, pathfinding round water and the stuck report
-  - flatten, the war banner, adjacency, eras, the Wonder win, alignment, Blessing, food, the
-    overlays (they match the rules), the difficulty curve
-  - the daily world, modes, stars, the score and every band challenge
-  - weather (rain, ash, sand, sea ice: freezing, crossing, melting), holy sites, world goals
-    (stones, raid), rival personas, boons, fog of war, the local High scores table, island size
-  - the tutorial's calm world (the rival god never acts; the Dusk tribe still settles)
-  - deterministic replays and AI-vs-AI growth
-  - an idle player surviving world 1, and a strong rival beating an idle player on at least 6 of
-    8 worlds within 30 minutes
-  - the GPU tiers
-- `python scripts/smoke.py`, with `npm run preview` running: a browser smoke test on desktop,
-  tablets in portrait and landscape, and phones in portrait and landscape. It checks the menu
-  (every item on screen and one width, the Daily world, Tutorials and the Difficulty cycle; the
-Tutorials sub-menu lists the three courses and Esc leaves it; a scrolling menu's items must each
-be reachable, fully on screen once scrolled to), How to
-  play, casting, panning, the view buttons (on screen, clear of the toolbar, tilt and reset
-  working), pause, and the whole basic tutorial with real clicks and taps (the card on screen and clear
-  of the HUD's controls and the centre, each step advancing, highlights and the marker).
+- `npm run check` (`scripts/check.ts`) covers deterministic seed generation and validation, bounded
+  cellular-automaton births and boundary modes, spatial rules and matter movement, sparse chunk
+  serialization and collision handling, difficulty/score helpers, and representative GPU tiers.
 - `npm run typecheck`, `npm run build`, `npm run format`.
 
 ## 13. Difficulty
