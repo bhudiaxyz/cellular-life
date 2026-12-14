@@ -1,163 +1,221 @@
 <!doctype html>
-<html lang="en" style="background: #0e2235">
+<html lang="en">
     <head>
-        <meta charset="utf-8" />
+        <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#0b1725" />
         <meta
             name="description"
-            content="A browser-based interactive 3D cellular automata: seed the voxels, define the rules, watch life emerge."
+            content="An interactive 3D cellular automata laboratory. Seed voxel worlds, tune rules and explore emergent forms."
         />
-        <title>Cellular Life</title>
-        <meta name="theme-color" content="#0e2235" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta property="og:type" content="website" />
-        <meta property="og:title" content="Cellular Life" />
-        <meta
-            property="og:description"
-            content="A browser-based interactive 3D cellular automata: seed the voxels, define the rules, watch life emerge."
-        />
-        <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
-        <link rel="manifest" href="/manifest.webmanifest" />
-        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+        <title>Cellular Life — 3D Automata Lab</title>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link
-            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Sora:wght@600;800&display=swap"
+            href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap"
             rel="stylesheet"
         />
-        <!-- Before styles.css arrives (it loads with the JS): the night lattice, the emblem, no dialogs. -->
-        <style>
-            body {
-                margin: 0;
-                color: #fff6e0;
-                font-family: system-ui, sans-serif;
-                text-align: center;
-                background: radial-gradient(ellipse at 50% 38%, #12404a, #0e2235 70%);
-                min-height: 100vh;
-            }
-            #pause,
-            #sheet,
-            #touch,
-            .ls-menu {
-                display: none;
-            }
-            .ls-emblem svg {
-                width: 180px;
-                height: 180px;
-            }
-        </style>
     </head>
     <body>
-        <div id="app"></div>
-
-        <div id="hud" hidden>
-            <div class="h-top">
-                <canvas id="h-map" aria-label="Overview map: tap to look there"></canvas>
-                <div class="h-panel">
-                    <div id="h-name"></div>
-                    <div class="h-balance" aria-label="Balance of the tribes">
-                        <span id="h-pop-a" class="h-pop a"></span>
-                        <span class="h-bar"><span id="h-balance-a"></span></span>
-                        <span id="h-pop-b" class="h-pop b"></span>
-                    </div>
-                    <div class="h-meta">
-                        <span id="h-era"></span>
-                        <span class="h-align" aria-label="Alignment: wrathful to benevolent" title="Wrathful ◀ ▶ Benevolent"
-                            ><span id="h-align-mark"></span
-                        ></span>
-                        <span id="h-wonder"></span>
-                    </div>
-                    <div class="h-mana" aria-label="Mana">
-                        <span class="h-label">Mana</span>
-                        <span class="h-bar mana"><span id="h-mana-bar"></span></span>
-                        <span id="h-mana"></span>
-                    </div>
+        <div class="app-shell">
+            <header class="topbar">
+                <a class="brand" href="#"
+                    ><span class="brand-mark">✳</span><span> CELLULAR <b>LIFE</b></span
+                    ><small>3D AUTOMATA LAB</small></a
+                >
+                <div class="top-stats">
+                    <div><small>GENERATION</small><strong id="generation">0</strong></div>
+                    <div><small>OCCUPIED VOXELS</small><strong id="alive">0</strong></div>
+                    <div><small>STATUS</small><strong id="status">Ready</strong></div>
+                    <div><small>COMPUTE</small><strong id="compute-status">CPU</strong></div>
                 </div>
-                <button id="t-pause" aria-label="Pause">❚❚</button>
-            </div>
-            <div id="h-info" role="status"></div>
-            <div id="h-msg" role="status" aria-live="polite"></div>
-            <ol id="h-log" aria-label="Recent events: choose one to look there"></ol>
-            <aside id="coach" hidden aria-live="polite" aria-labelledby="coach-title">
-                <p id="coach-step"></p>
-                <h3 id="coach-title"></h3>
-                <p id="coach-text"></p>
-                <div id="coach-dots" aria-hidden="true"></div>
-                <nav>
-                    <button id="coach-next" type="button">Next</button>
-                    <button id="coach-end" type="button" class="quiet">End tutorial</button>
-                </nav>
-            </aside>
-            <div id="coach-mark" hidden aria-hidden="true"></div>
-            <div id="view-ctl" role="group" aria-label="View">
-                <button type="button" data-view="left" aria-label="Turn the view left" title="Turn left (Q)"></button>
-                <button type="button" data-view="right" aria-label="Turn the view right" title="Turn right (E)"></button>
-                <button type="button" data-view="up" aria-label="Tilt the view: look more from above" title="Tilt up (R)"></button>
-                <button type="button" data-view="down" aria-label="Tilt the view: look across the land" title="Tilt down (V)"></button>
-                <button type="button" data-view="in" aria-label="Zoom in" title="Zoom in (Z)"></button>
-                <button type="button" data-view="out" aria-label="Zoom out" title="Zoom out (X)"></button>
-                <button type="button" data-view="overlay" aria-label="Planning overlay: flat land, reach, territory" title="Overlay (O)"></button>
-                <button type="button" data-view="speed" aria-label="Game speed: 1×" title="Game speed (T)"></button>
-                <button type="button" data-view="follow" aria-label="Follow your walkers in turn" title="Follow (C)"></button>
-                <button type="button" data-view="reset" aria-label="Reset to the normal view" title="Reset view (0)"></button>
-            </div>
-            <div id="toolbar">
-                <div id="tb-powers" role="toolbar" aria-label="Powers"></div>
-                <div id="tb-behave" role="toolbar" aria-label="Behaviour"></div>
-            </div>
+                <button id="fullscreen" class="icon-btn" title="Fullscreen">⛶</button>
+            </header>
+            <main class="workspace">
+                <section class="stage">
+                    <div id="viewport">
+                        <div class="stage-label">
+                            <span class="live-dot"></span> SIMULATION SPACE
+                            <span class="stage-dim">· DRAG TO ORBIT / CLICK TO PAINT / SCROLL TO ZOOM</span>
+                        </div>
+                        <div class="axis-legend"><span>X</span><span>Y</span><span>Z</span></div>
+                    </div>
+                    <div class="transport">
+                        <button id="run" class="primary">▶ Run</button><button id="step">▸ Step</button
+                        ><button id="reset">↺ Clear</button><button id="randomise">✦ New seed</button>
+                        <div class="transport-spacer"></div>
+                        <label class="speed-control"
+                            >SPEED <input id="speed" type="range" min="40" max="1000" step="20" value="120" /><span
+                                id="speed-label"
+                                >120 ms</span
+                            ></label
+                        >
+                    </div>
+                </section>
+                <aside class="sidebar">
+                    <div class="panel-head">
+                        <div>
+                            <small>EXPERIMENT SETUP</small>
+                            <h1>World controls</h1>
+                        </div>
+                        <button id="help" class="help-btn">?</button>
+                    </div>
+                    <section class="control-group">
+                        <div class="group-title"><span>01</span> INITIAL CONDITIONS</div>
+                        <label
+                            >Simulation model<select id="simulation-mode">
+                                <option value="life">Life · birth / survival</option>
+                                <option value="spatial">Spatial matter · local interactions</option>
+                            </select></label
+                        ><label
+                            >Paint element<select id="brush">
+                                <option value="1">Life cell</option>
+                                <option value="2">Sand</option>
+                                <option value="3">Water</option>
+                                <option value="4">Stone</option>
+                                <option value="5">Algae</option>
+                                <option value="6">Crystal</option>
+                                <option value="7">Fire</option>
+                                <option value="8">Ash</option>
+                                <option value="0">Erase</option>
+                            </select></label
+                        ><label
+                            >Seed pattern<select id="seed-kind">
+                                <option value="sphere">Organic sphere</option>
+                                <option value="shell">Hollow shell</option>
+                                <option value="cross">3D cross</option>
+                                <option value="random">Random field</option>
+                                <option value="noise">Sparse noise</option>
+                                <option value="sand">Sand pile</option>
+                                <option value="water">Water volume</option>
+                            </select></label
+                        ><label class="range-label">Lattice dimensions <b id="size-label">36³</b></label
+                        ><input id="size" type="range" min="12" max="64" step="4" value="36" />
+                        <div class="range-ends"><span>12³ · Fast</span><span>64³ · Dense</span></div>
+                    </section>
+                    <section class="control-group">
+                        <div class="group-title"><span>02</span> AUTOMATON RULES</div>
+                        <label
+                            >Rule preset<select id="rule">
+                                <option value="Amoeba">Amoeba</option>
+                                <option>445</option>
+                                <option>Clouds</option>
+                                <option>Crystal</option>
+                                <option>Pyroclastic</option>
+                                <option value="B5/S45">B5/S45</option>
+                                <option value="Custom">Custom</option>
+                            </select></label
+                        >
+                        <div class="rule-fields">
+                            <label>Birth counts<input id="birth" value="5, 7, 8" spellcheck="false" /></label
+                            ><label>Survival counts<input id="survive" value="4, 5, 6, 7" spellcheck="false" /></label>
+                        </div>
+                        <label>Cell states <input id="states" type="number" min="2" max="8" value="2" /></label
+                        ><label
+                            >Combine multiple rules<select id="rule-combine">
+                                <option value="union">Union · any rule matches</option>
+                                <option value="intersection">Intersection · all rules match</option>
+                            </select></label
+                        >
+                        <label
+                            >Additional rule sets
+                            <select id="rule-stack" multiple size="4">
+                                <option value="Amoeba">Amoeba</option>
+                                <option value="445">445</option>
+                                <option value="Clouds">Clouds</option>
+                                <option value="Crystal">Crystal</option>
+                                <option value="Pyroclastic">Pyroclastic</option>
+                                <option value="B5/S45">B5/S45</option>
+                            </select></label
+                        >
+                        <p class="hint">
+                            Life mode uses neighbour counts and refractory decay. Spatial mode uses local matter
+                            interactions: sand falls and avalanches; water falls and flows laterally. Select additional
+                            rules to combine up to four automata.
+                        </p>
+                    </section>
+                    <section class="control-group">
+                        <div class="group-title"><span>03</span> SPACE & BOUNDARIES</div>
+                        <label
+                            >Neighbourhood<select id="neighbourhood">
+                                <option value="moore">Moore · 26 neighbours</option>
+                                <option value="von-neumann">Von Neumann · 6 neighbours</option>
+                            </select></label
+                        ><label
+                            >Neighbour mask<select id="neighbour-mask">
+                                <option value="default">Default for neighbourhood</option>
+                                <option value="Moore">Moore · 26</option>
+                                <option value="Von Neumann">Von Neumann · 6</option>
+                                <option value="Diagonal shell">Diagonal shell · 18</option>
+                                <option value="Face + edge">Face + edge · 18</option>
+                                <option value="custom">Custom offsets</option>
+                            </select></label
+                        ><label
+                            >Custom offsets
+                            <textarea id="custom-mask" rows="2" placeholder="1,0,0; -1,0,0; 0,1,0"></textarea></label
+                        ><label
+                            >World boundary<select id="boundary">
+                                <option value="dead">Dead outside · finite</option>
+                                <option value="wrap">Wrap around · toroidal</option>
+                            </select></label
+                        >
+                    </section>
+                    <section class="control-group">
+                        <div class="group-title"><span>04</span> PROGRAMMABLE ECOLOGY</div>
+                        <label
+                            >Spatial rule program
+                            <textarea id="rule-program" rows="7" spellcheck="false">
+# Reef ecosystem: life colonises water and slowly becomes algae
+rule Reef Garden
+birth life 5,6
+survive life 4,5,6
+convert water to algae when life >= 3
+decay algae when life < 2</textarea>
+                        </label>
+                        <div class="button-row">
+                            <button id="load-example" class="secondary">Example</button
+                            ><button id="apply-program" class="primary">Compile rules</button>
+                        </div>
+                        <small id="program-status" class="hint"
+                            >A safe declarative rule language; no JavaScript execution.</small
+                        >
+                    </section>
+                    <section class="control-group">
+                        <div class="group-title"><span>05</span> VOXEL APPEARANCE</div>
+                        <label>Colour palette<select id="palette"></select></label
+                        ><label
+                            >Compute backend<select id="compute-mode">
+                                <option value="auto">Automatic · WebGPU when supported</option>
+                                <option value="cpu">CPU fallback</option>
+                            </select></label
+                        >
+                        <div class="palette-note">
+                            <i></i><i></i><i></i><i></i><i></i><span>Macro voxels · micro surface detail</span>
+                        </div>
+                    </section>
+                    <section class="control-group file-actions">
+                        <div class="group-title"><span>06</span> SEEDS & EXPORT</div>
+                        <div class="button-grid">
+                            <button id="import">↑ Import seed</button><button id="export">↓ Export JSON</button
+                            ><button id="export-html" class="wide">↗ Export standalone seed HTML</button
+                            ><input id="file" type="file" accept="application/json,.json" hidden />
+                        </div>
+                    </section>
+                    <div id="help-panel" class="help-panel">
+                        <b>Quick guide</b>
+                        <p>
+                            Run or step the simulation, change rules while paused or running, and orbit the voxel volume
+                            by dragging. Space toggles run, → steps once, R creates a new seed. Export JSON to preserve
+                            a complete editable seed.
+                        </p>
+                    </div>
+                </aside>
+            </main>
+            <footer>
+                <span>BHUDIA.XYZ VOXEL TECHNOLOGY <b>×</b> CELLULAR AUTOMATA</span
+                ><span>MOORE / VON NEUMANN · 3D LATTICE</span>
+            </footer>
         </div>
-
-        <div id="touch">
-            <div id="t-stick" aria-label="Joystick: look around the land"></div>
-        </div>
-
-        <div id="boot">
-            <div class="ls-bg" aria-hidden="true"><div class="ls-rays"></div><div class="ls-clouds"></div></div>
-            <div class="ls-frame">
-                <div class="ls-emblem" aria-hidden="true"></div>
-                <h1 class="ls-title">Cellular<span>Life</span></h1>
-                <div class="ls-rule"></div>
-                <p class="ls-sub" role="status" aria-live="polite">Seed the voxels. Set the rules. Watch life emerge.</p>
-                <div class="ls-load">
-                    <span>Seeding</span>
-                    <span class="ls-gauge"><span></span></span>
-                </div>
-                <p class="ls-tip">Loading&hellip;</p>
-                <p class="ls-best"></p>
-                <nav class="ls-menu" aria-label="Main menu"></nav>
-                <p class="ls-controls"></p>
-            </div>
-        </div>
-
-        <div id="pause" data-kind="pause">
-            <div class="panel" role="dialog" aria-modal="true" aria-labelledby="pause-title">
-                <h2 id="pause-title">Paused</h2>
-                <p class="p-score"></p>
-                <svg class="p-chart" viewBox="0 0 200 56" preserveAspectRatio="none" role="img"></svg>
-                <nav></nav>
-                <div class="controls">
-                    <h3>Controls</h3>
-                    <div class="bindings"></div>
-                </div>
-            </div>
-        </div>
-
-        <div id="sheet">
-            <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
-                <h2 id="sheet-title"></h2>
-                <div class="sheet-body"></div>
-                <nav class="sheet-actions"></nav>
-            </div>
-        </div>
-
-        <div id="intro" aria-live="polite">
-            <p id="intro-num"></p>
-            <h2 id="intro-name"></h2>
-            <p id="intro-facts"></p>
-        </div>
-
         <script type="module" src="/src/main.ts"></script>
     </body>
 </html>

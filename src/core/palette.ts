@@ -21,8 +21,8 @@
  * See also: core/colors.ts (shared colours), render/terrain.ts, render/characters.ts, render/buildings.ts, render/nature.ts;
  * CONTRIBUTING.md "9. Look and feel".
  */
-import type { Biome } from "./world";
-import { MAX_H } from "./world";
+type Biome = "meadow" | "dunes" | "frost" | "ember";
+const MAX_H = 8;
 import { GREYSTONE, LOAM, OCHRE, SLATE_LO, WHITE } from "./colors";
 
 export interface BiomePalette {
