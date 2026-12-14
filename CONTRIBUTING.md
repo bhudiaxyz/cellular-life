@@ -73,7 +73,8 @@ src/render/voxel.ts         public voxel geometry facade
 src/render/voxel-mesher.ts  shared voxel mesh and material implementation
 src/render/voxel-shapes.ts  macro-voxel shape builders
 src/app/emblem.ts           splash emblem SVG renderer
-index.html, src/styles.css  app shell, splash and responsive interface
+index.html, src/styles.css  app shell, splash and responsive layout
+src/components/             shared dialogs, form controls and theme tokens
 ```
 
 `src/automata/` contains the simulation engine and rendering features. DOM responsibilities live in
@@ -134,8 +135,9 @@ dynamic text and prevent serialized seed content from terminating the generated 
 ## 8. Rendering
 
 `AutomataRenderer` owns the three.js scene, camera, instanced lattice meshes, palette application,
-raycasting, and resource disposal. `OrbitControls` owns pointer and wheel listeners. Picking returns
-a lattice index to the app; the session owns the resulting state change.
+raycasting, and resource disposal. Living cells cast soft directional shadows onto a transparent
+receiver just below the grid lines. `OrbitControls` owns pointer and wheel listeners. Picking
+returns a lattice index to the app; the session owns the resulting state change.
 
 Rendering reads the current lattice and does not advance or mutate simulation rules. Keep DOM
 queries and simulation logic out of renderer frame work.
@@ -159,9 +161,12 @@ initialization fails.
 
 ## 11. Input and UI
 
-The interface is defined in `index.html` and styled in `src/styles.css`. `controls.ts` binds UI
-events and keyboard shortcuts. The 3D stage supports drag-to-orbit, click-to-paint, and wheel zoom.
-Keep labels accessible and insert dynamic text with `textContent`.
+The interface is defined in `index.html`; `src/styles.css` handles layout, while `src/components/`
+owns shared widget styles, dialogs, and theme tokens. The default palette is selected by the
+document's `data-theme` attribute. Add themes by defining the same CSS custom properties in
+`theme.css`, and keep component styles based on those tokens. `controls.ts` binds UI events and
+keyboard shortcuts. The 3D stage supports drag-to-orbit, click-to-paint, and wheel zoom. Keep labels
+accessible and insert dynamic text with `textContent`.
 
 ## 12. Checks and tooling
 

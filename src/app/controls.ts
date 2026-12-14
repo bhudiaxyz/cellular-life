@@ -15,6 +15,7 @@
 import { PRESETS, type Neighbourhood, type NeighbourOffset } from "../automata/engine";
 import { EXAMPLE_PROGRAM } from "../automata/rule-language";
 import type { SeedKind } from "../automata/seeds";
+import { showMessageDialog } from "../components/message-dialog";
 import { requireElement } from "./dom";
 
 export interface ControlActions {
@@ -140,7 +141,11 @@ export function bindControls(actions: ControlActions): () => void {
             const unique = Array.from(new Map(offsets.map((offset) => [offset.join(","), offset] as const)).values());
             actions.setCustomMask(unique);
             requireElement<HTMLSelectElement>("#neighbour-mask").value = "custom";
-            if (!unique.length) alert("Enter at least one valid offset, such as 1,0,0; -1,0,0.");
+            if (!unique.length)
+                showMessageDialog(
+                    "Invalid neighbourhood mask",
+                    "Enter at least one valid offset, such as 1,0,0; -1,0,0."
+                );
         },
         { signal }
     );

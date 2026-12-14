@@ -13,6 +13,7 @@
  * See also: automata/seeds.ts, app.ts.
  */
 import { PRESETS, importSeed, type SeedData } from "../automata/engine";
+import { showMessageDialog } from "../components/message-dialog";
 import { requireElement } from "./dom";
 
 export interface SeedFileActions {
@@ -112,7 +113,10 @@ export function bindSeedFiles(actions: SeedFileActions): () => void {
             try {
                 actions.importData(importSeed(JSON.parse(await selected.text())));
             } catch (error) {
-                alert(error instanceof Error ? error.message : "Could not load seed");
+                showMessageDialog(
+                    "Could not load seed",
+                    error instanceof Error ? error.message : "Could not load seed"
+                );
             }
         },
         { signal }

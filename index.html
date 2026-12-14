@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="default">
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -241,6 +241,26 @@ decay algae when life < 2</textarea>
                 ><span>MOORE / VON NEUMANN · 3D LATTICE</span>
             </footer>
         </div>
+        <dialog
+            id="app-dialog"
+            class="app-dialog"
+            aria-labelledby="app-dialog-title"
+            aria-describedby="app-dialog-message"
+        >
+            <form method="dialog" class="app-dialog__content">
+                <div class="app-dialog__heading">
+                    <div>
+                        <small class="app-dialog__eyebrow">CELLULAR LIFE</small>
+                        <h2 id="app-dialog-title">Notice</h2>
+                    </div>
+                    <button class="app-dialog__close" type="submit" aria-label="Close dialog">×</button>
+                </div>
+                <p id="app-dialog-message"></p>
+                <div class="app-dialog__actions">
+                    <button class="primary" type="submit">Continue</button>
+                </div>
+            </form>
+        </dialog>
         <div id="boot" role="status" aria-live="polite">
             <div class="ls-bg" aria-hidden="true"><div class="ls-rays"></div><div class="ls-clouds"></div></div>
             <div class="ls-frame">

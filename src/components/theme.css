@@ -1,0 +1,230 @@
+/*
+ * Theme table: select a theme with the data-theme attribute on <html>, then define the same
+ * tokens for additional themes. Components consume these tokens instead of owning palette values.
+ */
+:root[data-theme="default"] {
+    --theme-color-scheme: dark;
+    --theme-page: #09131f;
+    --theme-page-glow: #122a3a;
+    --theme-surface: #101e2d;
+    --theme-surface-raised: #17283a;
+    --theme-surface-inset: #0b1825;
+    --theme-surface-hover: #1b3445;
+    --theme-border: #26394c;
+    --theme-border-strong: #30465b;
+    --theme-text: #e9f1f8;
+    --theme-text-secondary: #b4c3d0;
+    --theme-text-muted: #8294a8;
+    --theme-accent: #70e0bb;
+    --theme-accent-hover: #8af0ce;
+    --theme-accent-contrast: #09251e;
+    --theme-gold: #e8c77b;
+    --theme-info: #6ec6ff;
+    --theme-danger: #ffb4a8;
+    --theme-axis-x: #ff8a80;
+    --theme-axis-y: #8ce99a;
+    --theme-axis-z: #82b1ff;
+    --theme-overlay: rgb(2 8 15 / 78%);
+    --theme-shadow: rgb(0 0 0 / 42%);
+    --theme-radius-small: 6px;
+    --theme-radius-medium: 10px;
+    --theme-radius-large: 14px;
+}
+
+:root {
+    color-scheme: var(--theme-color-scheme);
+    color: var(--theme-text);
+    background: var(--theme-page);
+    --muted: var(--theme-text-muted);
+    --line: var(--theme-border);
+    --panel: var(--theme-surface);
+    --accent: var(--theme-accent);
+    --gold: var(--theme-gold);
+}
+
+:root[data-theme="default"],
+body {
+    color: var(--theme-text);
+}
+
+body {
+    background: radial-gradient(ellipse at 48% 38%, var(--theme-page-glow), var(--theme-page) 65%);
+}
+
+* {
+    scrollbar-color: var(--theme-border-strong) var(--theme-surface);
+    scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+    background: var(--theme-surface);
+}
+
+*::-webkit-scrollbar-thumb {
+    background: var(--theme-border-strong);
+    border-color: var(--theme-surface);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+    background: var(--theme-text-muted);
+}
+
+.topbar {
+    border-color: var(--theme-border);
+    background: color-mix(in srgb, var(--theme-page) 92%, transparent);
+}
+
+.brand,
+.top-stats strong {
+    color: var(--theme-text);
+}
+
+.brand small,
+.top-stats small,
+.panel-head small,
+.stage-dim,
+.speed-control,
+.range-ends,
+.hint,
+.palette-note span,
+footer {
+    color: var(--theme-text-muted);
+}
+
+.brand small {
+    border-color: var(--theme-border-strong);
+}
+
+.stage #viewport {
+    border-color: var(--theme-border);
+    border-radius: var(--theme-radius-medium);
+    background: radial-gradient(ellipse at 50% 46%, var(--theme-surface-raised), var(--theme-page) 68%);
+    box-shadow: inset 0 0 90px var(--theme-shadow);
+}
+
+.stage-label,
+.group-title,
+.axis-legend span {
+    color: var(--theme-text-secondary);
+}
+
+.axis-legend span:nth-child(1) {
+    color: var(--theme-axis-x);
+    border-color: var(--theme-axis-x);
+}
+
+.axis-legend span:nth-child(2) {
+    color: var(--theme-axis-y);
+    border-color: var(--theme-axis-y);
+}
+
+.axis-legend span:nth-child(3) {
+    color: var(--theme-axis-z);
+    border-color: var(--theme-axis-z);
+}
+
+.sidebar {
+    border-color: var(--theme-border);
+    background: linear-gradient(180deg, var(--theme-surface-raised), var(--theme-page));
+}
+
+.control-group,
+footer {
+    border-color: var(--theme-border);
+}
+
+footer b {
+    color: var(--theme-accent);
+}
+
+.speed-control span {
+    color: var(--theme-text);
+}
+
+.control-group > label,
+.rule-fields label {
+    color: var(--theme-text-secondary);
+}
+
+.help-panel {
+    color: var(--theme-text-secondary);
+}
+
+#compute-status,
+.group-title span,
+.range-label b {
+    color: var(--theme-accent);
+}
+
+#boot {
+    --boot-blue: var(--theme-info);
+    --boot-gold: var(--theme-gold);
+    color: var(--theme-text);
+    background: radial-gradient(ellipse at 50% 38%, var(--theme-page-glow), var(--theme-page) 72%);
+}
+
+#boot.error .ls-sub {
+    color: var(--theme-danger);
+}
+
+.ls-rays {
+    background: radial-gradient(circle, color-mix(in srgb, var(--theme-accent) 15%, transparent) 1.5px, transparent 2px)
+        0 0 / 40px 40px;
+}
+
+.ls-clouds {
+    background:
+        linear-gradient(90deg, color-mix(in srgb, var(--theme-accent) 20%, transparent) 1px, transparent 1px) 0 0 / 48px
+            48px,
+        linear-gradient(color-mix(in srgb, var(--theme-accent) 20%, transparent) 1px, transparent 1px) 0 0 / 48px 48px;
+}
+
+.ls-emblem svg {
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--theme-accent) 34%, transparent));
+}
+
+.ls-emblem {
+    filter: drop-shadow(0 12px 18px var(--theme-shadow));
+}
+
+.ls-title {
+    color: color-mix(in srgb, var(--theme-text) 76%, var(--theme-accent));
+    text-shadow:
+        0 3px 0 color-mix(in srgb, var(--theme-page) 55%, var(--theme-accent)),
+        0 0 30px color-mix(in srgb, var(--theme-accent) 50%, transparent);
+}
+
+.ls-title span,
+.ls-load {
+    color: var(--theme-info);
+}
+
+.ls-title span {
+    text-shadow: 0 0 20px color-mix(in srgb, var(--theme-info) 50%, transparent);
+}
+
+.ls-sub,
+.ls-tip {
+    color: var(--theme-gold);
+}
+
+.ls-sub {
+    text-shadow: 0 1px 0 var(--theme-shadow);
+}
+
+.ls-gauge {
+    background: var(--theme-surface-inset);
+    box-shadow:
+        inset 0 1px 2px var(--theme-shadow),
+        0 0 0 1px color-mix(in srgb, var(--theme-gold) 50%, transparent);
+}
+
+.ls-gauge span {
+    background: linear-gradient(90deg, var(--theme-info), color-mix(in srgb, var(--theme-info) 55%, white));
+    box-shadow: 0 0 8px color-mix(in srgb, var(--theme-info) 55%, transparent);
+}

@@ -6,7 +6,7 @@
  *   rock, snow caps, strata, sky) is tuned in one place.
  *
  * Highlights
- *   - The UI theme (parchment, gold, sky) lives in styles.css as CSS variables; nothing here
+ *   - The UI theme lives in components/theme.css as CSS variables; nothing here
  *     needs to reach the DOM.
  *   - Colours other files also use come from core/colors.ts (snow, frost stone, dune ochre ...).
  *

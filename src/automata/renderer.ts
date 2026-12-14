@@ -8,18 +8,27 @@
  *   Owned by app.ts; pointer picks are routed back as lattice indices.
  *
  * Highlights
- *   - Shares voxel meshing and materials while keeping automata palettes feature-local.
+ *   - Shares voxel meshing and materials, blooms bright cells, casts shadows onto the lattice
+ *     grid, and keeps automata palettes feature-local.
  *
  * See also: palettes.ts, orbit-controls.ts, ../render/voxel.ts.
  */
 import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { voxelFaces, faceGeometry, setVoxelDetail, SOLID, voxelHash } from "../render/voxel";
 import { getPalette, getPaletteNames } from "./palettes";
 import { OrbitControls, type OrbitState } from "./orbit-controls";
+
+const GRID_SIZE = 120,
+    SHADOW_EXTENT = 80;
+
 export class AutomataRenderer {
     readonly scene = new THREE.Scene();
     readonly camera = new THREE.PerspectiveCamera(42, 1, 0.1, 1000);
     readonly renderer: THREE.WebGLRenderer;
+    private composer: EffectComposer;
     onCellClick: ((index: number) => void) | null = null;
     readonly controls: OrbitState & { target: THREE.Vector3 };
     private orbitControls: OrbitControls;
@@ -39,6 +48,7 @@ export class AutomataRenderer {
     private spatial = false;
     private canvas: HTMLCanvasElement;
     private grid: THREE.GridHelper;
+    private shadowPlane: THREE.Mesh<THREE.PlaneGeometry, THREE.ShadowMaterial>;
     /** Create the scene, voxel meshes, lighting, controls, and resize listener. */
     constructor(host: HTMLElement) {
         this.canvas = document.createElement("canvas");
@@ -51,6 +61,12 @@ export class AutomataRenderer {
             powerPreference: "high-performance",
         });
         this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.composer = new EffectComposer(this.renderer);
+        this.composer.setPixelRatio(this.renderer.getPixelRatio());
+        this.composer.addPass(new RenderPass(this.scene, this.camera));
+        this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(), 0.7, 0.75, 0.35));
         this.renderer.setClearColor(0x0b1725);
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.scene.background = new THREE.Color(0x0b1725);
@@ -58,6 +74,16 @@ export class AutomataRenderer {
         this.scene.add(new THREE.HemisphereLight(0xcceaff, 0x263445, 1.7));
         const key = new THREE.DirectionalLight(0xffe4bd, 3.0);
         key.position.set(25, 35, 20);
+        key.castShadow = true;
+        key.shadow.mapSize.set(1024, 1024);
+        key.shadow.camera.left = -SHADOW_EXTENT;
+        key.shadow.camera.right = SHADOW_EXTENT;
+        key.shadow.camera.top = SHADOW_EXTENT;
+        key.shadow.camera.bottom = -SHADOW_EXTENT;
+        key.shadow.camera.far = 180;
+        key.shadow.bias = -0.00015;
+        key.shadow.normalBias = 0.02;
+        key.shadow.camera.updateProjectionMatrix();
         this.scene.add(key);
         const rim = new THREE.DirectionalLight(0x56a9ff, 1.5);
         rim.position.set(-24, 12, -20);
@@ -73,6 +99,7 @@ export class AutomataRenderer {
         this.mesh = new THREE.InstancedMesh(this.lodGeometry[1], SOLID, this.max);
         this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.mesh.count = 0;
+        this.mesh.castShadow = true;
         this.mesh.frustumCulled = false;
         this.scene.add(this.mesh);
         const glowMat = new THREE.MeshBasicMaterial({
@@ -85,9 +112,17 @@ export class AutomataRenderer {
         this.decayMesh = new THREE.InstancedMesh(this.lodGeometry[1], glowMat, this.max);
         this.decayMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.decayMesh.count = 0;
+        this.decayMesh.castShadow = true;
         this.decayMesh.frustumCulled = false;
         this.scene.add(this.decayMesh);
-        this.grid = new THREE.GridHelper(120, 60, 0x34516a, 0x20364a);
+        this.shadowPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(GRID_SIZE, GRID_SIZE),
+            new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.32 })
+        );
+        this.shadowPlane.rotation.x = -Math.PI / 2;
+        this.shadowPlane.receiveShadow = true;
+        this.scene.add(this.shadowPlane);
+        this.grid = new THREE.GridHelper(GRID_SIZE, 60, 0x34516a, 0x20364a);
         this.scene.add(this.grid);
         this.camera.position.set(25, 25, 34);
         this.orbitControls = new OrbitControls(this.canvas, (event) => this.pickCell(event));
@@ -110,7 +145,10 @@ export class AutomataRenderer {
         this.size = n;
         this.spatial = spatial;
         this.grid.position.y = -n / 2 - 0.6;
+        // Keep the receiver slightly below the grid lines to avoid depth fighting.
+        this.shadowPlane.position.y = this.grid.position.y - 0.02;
         this.grid.scale.setScalar(n / 48);
+        this.shadowPlane.scale.setScalar(n / 48);
         let count = 0;
         const offset = (n - 1) / 2,
             heightScale = 1 / Math.max(1, n - 1);
@@ -157,13 +195,14 @@ export class AutomataRenderer {
             this.decayMesh.geometry = this.lodGeometry[lod];
             this.activeLod = lod;
         }
-        this.renderer.render(this.scene, this.camera);
+        this.composer.render();
     }
     /** Resize the drawing buffer and update the camera projection. */
     resize = () => {
         const w = this.canvas.clientWidth || innerWidth,
             h = this.canvas.clientHeight || innerHeight;
         this.renderer.setSize(w, h, false);
+        this.composer.setSize(w, h);
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
     };
@@ -171,8 +210,11 @@ export class AutomataRenderer {
     dispose() {
         window.removeEventListener("resize", this.resize);
         this.orbitControls.dispose();
+        this.composer.dispose();
         this.renderer.dispose();
         (this.decayMesh.material as THREE.Material).dispose();
+        this.shadowPlane.geometry.dispose();
+        this.shadowPlane.material.dispose();
         for (const g of this.lodGeometry) g.dispose();
     }
     /** Position the camera from the orbit-control state. */

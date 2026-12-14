@@ -23,7 +23,8 @@ Instructions for coding agents working in this repository. Explicit user instruc
 - `src/core/life.ts`, `src/core/colors.ts`, and `src/core/palette.ts` support the splash and active
   automata visuals.
 - `src/render/voxel.ts` is the public facade for `voxel-mesher.ts` and `voxel-shapes.ts`.
-- `index.html` and `src/styles.css` define the app shell, splash, and responsive interface.
+- `index.html` and `src/styles.css` define the app shell, splash, and responsive layout.
+- `src/components/` contains shared UI components, themed controls, dialogs, and the default theme tokens.
 - Some modules in `src/fx/`, `src/store/`, `src/player/`, and portions of `src/core/` and `src/render/`
   are retained from an earlier game implementation and are not connected to the current app flow.
   Confirm actual imports and callers before extending them.

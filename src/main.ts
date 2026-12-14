@@ -13,6 +13,9 @@
  * See also: app/app.ts, app/boot-screen.ts.
  */
 import "./styles.css";
+import "./components/theme.css";
+import "./components/form-controls.css";
+import "./components/dialog.css";
 import { CellularLifeApp } from "./app/app";
 
 void new CellularLifeApp().start();
