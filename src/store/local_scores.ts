@@ -1,27 +1,17 @@
 /**
- * Local store — localStorage progress: worlds reached and won, stars, the daily world, the player's
- * difficulty mode and recent losses.
+ * Local store — backward-compatible save and score helpers for the retained island game.
  *
- * Operations
- *   - save: the loaded state, merged over defaults so new fields never break an old save:
- *     { reached, won, seenHelp, stars (best per world), daily (fastest win, s, per date key),
- *       mode (Pilgrim / Chieftain / God-king), losses (losses in a row per world),
- *       name (the last name signed on a high-score table), scores (this device's High scores),
- *       quality (Options' Graphics, read at boot), lefty (Options' joystick side) }.
- *   - recordWin(n, stars): unlocks world n + 1, keeps the best stars, clears that world's losses.
- *   - recordLoss(n): one more loss in a row on world n; returns the count (the adaptive ease
- *     offers itself from the second, ui flow in main.ts).
- *   - recordDaily(key, seconds): keeps the day's fastest win; returns whether it was a new best.
- *   - localQualifies(score) / addLocalScore(name, score, level): the local High scores table
- *     (top LOCAL_MAX; the online Hall of Fame is store/remote_scores.ts).
- *   - totalStars(): the stars of every world won (boons).
- *   - setMode(mode), markHelpSeen(), setName(name), setOption(key, value) (ui/options.ts).
+ * Purpose
+ *   Persist campaign progress, options, and local high scores under the existing tl-save format.
  *
  * Highlights
  *   - Every read and write is try / caught (private mode, quota): progress never crashes play.
  *   - Keep the 'tl-save' format backward-compatible: add fields with defaults, never rename.
  *
- * See also: main.ts (menu, world select, end of a world), core/difficulty.ts (modes, stars).
+ * Usage
+ *   The current automata app does not call this legacy store; retained for existing save data.
+ *
+ * See also: core/difficulty.ts, render/tier.ts, remote_scores.ts.
  */
 import type { ScoreRow } from "./remote_scores";
 import type { Mode } from "../core/difficulty";
@@ -56,6 +46,7 @@ export const LOCAL_MAX = 10;
 
 export const save: Save = load();
 
+/** Load the saved state over current defaults, falling back safely if storage is unavailable. */
 function load(): Save {
     const base: Save = {
         reached: 0,
@@ -77,6 +68,7 @@ function load(): Save {
     }
 }
 
+/** Persist the current save while tolerating private-mode and quota failures. */
 function write() {
     try {
         localStorage.setItem(KEY, JSON.stringify(save));
@@ -85,6 +77,7 @@ function write() {
     }
 }
 
+/** Record a campaign win, update unlocks and best stars, and clear the loss streak. */
 export function recordWin(n: number, stars: number) {
     save.won++;
     save.reached = Math.max(save.reached, n + 1);
@@ -93,12 +86,14 @@ export function recordWin(n: number, stars: number) {
     write();
 }
 
+/** Increment and persist the loss streak for a world, returning its new count. */
 export function recordLoss(n: number) {
     save.losses[n] = (save.losses[n] ?? 0) + 1;
     write();
     return save.losses[n];
 }
 
+/** Keep the fastest win for a daily key and report whether it improved the record. */
 export function recordDaily(key: string, seconds: number) {
     const best = save.daily[key];
     if (best !== undefined && best <= seconds) return false;
@@ -107,6 +102,7 @@ export function recordDaily(key: string, seconds: number) {
     return true;
 }
 
+/** Persist the selected campaign difficulty mode. */
 export function setMode(mode: Mode) {
     save.mode = mode;
     write();
@@ -115,6 +111,7 @@ export function setMode(mode: Mode) {
 /** The stars of every world won (they unlock boons, core/difficulty.ts BOONS). */
 export const totalStars = () => Object.values(save.stars).reduce((a, b) => a + b, 0);
 
+/** Persist the player's high-score display name. */
 export function setName(name: string) {
     save.name = name;
     write();
@@ -145,6 +142,7 @@ export function setOption<K extends "quality" | "lefty">(key: K, value: Save[K])
     write();
 }
 
+/** Persist that the help screen has been seen. */
 export function markHelpSeen() {
     save.seenHelp = true;
     write();

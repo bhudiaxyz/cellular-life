@@ -1,4 +1,18 @@
-import type { Rule } from "./engine";
+/**
+ * Safe spatial-rule parser and compiler.
+ *
+ * Purpose
+ *   Turn the small declarative rule language into typed statements without evaluating JavaScript.
+ *
+ * Usage
+ *   Called by app.ts when compiling the editable rule program or loading a seed.
+ *
+ * Highlights
+ *   - Every statement is parsed from a fixed grammar and validated against known materials.
+ *
+ * See also: advanced-spatial.ts, rules.ts.
+ */
+import type { Rule } from "./rules";
 
 /** Small, deterministic SpaceTode-inspired rule DSL. It deliberately avoids eval/code execution.
  * Syntax: rule name; birth life 5,6; survive life 4,5; convert water to algae when life >= 3;
@@ -13,6 +27,7 @@ export interface Program {
     source: string;
 }
 const MATERIALS = new Set(["life", "algae", "sand", "water", "stone", "air", "crystal", "fire", "ash"]);
+/** Parse and validate the line-oriented spatial rule language. */
 export function parseRuleProgram(source: string): Program {
     const statements: RuleStatement[] = [];
     let name = "Custom spatial rules";
@@ -64,6 +79,7 @@ export function parseRuleProgram(source: string): Program {
     return { name, statements, source };
 }
 export const EXAMPLE_PROGRAM = `# Reef ecosystem: life colonises water and slowly becomes algae\nrule Reef Garden\nbirth life 5,6\nsurvive life 4,5,6\nconvert water to algae when life >= 3\ndecay algae when life < 2`;
+/** Derive the classic Life rule fields from a compiled spatial program. */
 export function toLifeRule(program: Program): Rule {
     const birth = program.statements.find((s) => s.kind === "birth" && s.material === "life");
     const survive = program.statements.find((s) => s.kind === "survive" && s.material === "life");

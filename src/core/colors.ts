@@ -1,27 +1,17 @@
 /**
- * Colors — every named colour the game shares: model materials (wood, stone, leaf, snow ...) and
- * the colours more than one model, effect or screen uses.
+ * Shared colour constants.
  *
  * Purpose
- *   One value per colour, in one pure module (no imports), so models (render/), effects, the
- *   palettes (core/palette.ts) and the UI all reference the same constant, and the era palettes
- *   (render/materials.ts), which recolour models by matching these exact values, can't miss a copy.
- *
- * Operations
- *   - WOOD, DARKWOOD, STONE, DOOR, WINDOW, GOLD, STEEL: building and gear materials.
- *   - LEAF, LEAF_HI, LEAF_LO, BIRCH, SNOW, CHAR, EMBER: nature's materials.
- *   - Shared colours: WHITE, SOIL, UMBER, BARK, TAN, PALM, STALK, EVERGREEN, SHADE_LEAF, FROND,
- *     SAGE, SPROUT, MOSS, HEATHER, AMBER, SANDSTONE, FLAME; lights GLOW_GOLD, GLOW_AMBER, GLOW_PALE;
- *     roofs and blades the era palettes match (THATCH, THATCH_LO, SLATE, SLATE_LO, BLADE), and
- *     colours the biome palettes share with models (FLINT, GREYSTONE, OCHRE, LOAM, WHITE); CLAY
- *     (dust and earthworks), CLOUD (cloud white, the sky and its clouds).
- *   - CELL, CELL_NEXT: the living cells of the splash automaton, generation by generation.
+ *   Keep shared colour values in one dependency-free module so the UI, palettes, and renderers use
+ *   the same constants without introducing import cycles.
  *
  * Highlights
- *   - A colour only one file uses stays private to it, named; move it here when a second needs it.
- *   - Biome and tribe palettes are in core/palette.ts.
+ *   - Shared colours are declared once; single-use colours remain local to their feature.
  *
- * See also: render/materials.ts (era palettes), core/palette.ts; AGENTS.md "Never copy a constant".
+ * Usage
+ *   Imported by core/palette.ts, automata/palettes.ts, and app/emblem.ts.
+ *
+ * See also: core/palette.ts, automata/palettes.ts, app/emblem.ts.
  */
 
 /** Wood, stone, doors, lit windows, gold and metal. */

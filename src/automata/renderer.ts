@@ -1,37 +1,28 @@
+/**
+ * Three.js renderer for the bounded automata lattice.
+ *
+ * Purpose
+ *   Render voxel states as instanced, shaded micro-voxel geometry.
+ *
+ * Usage
+ *   Owned by app.ts; pointer picks are routed back as lattice indices.
+ *
+ * Highlights
+ *   - Shares voxel meshing and materials while keeping automata palettes feature-local.
+ *
+ * See also: palettes.ts, orbit-controls.ts, ../render/voxel.ts.
+ */
 import * as THREE from "three";
-import { voxelFaces, faceGeometry, setVoxelDetail, SOLID } from "../render/voxel";
-import { EMBER, GREYSTONE, ICE, LEAF, SANDSTONE } from "../core/colors";
-import { BIOME_PALETTES } from "../core/palette";
-
-const meadow = BIOME_PALETTES.meadow,
-    dunes = BIOME_PALETTES.dunes,
-    frost = BIOME_PALETTES.frost,
-    ember = BIOME_PALETTES.ember;
-type Palette = [life: number, sand: number, water: number, stone: number, algae: number, crystal: number, fire: number, ash: number];
-const PALETTES: Record<string, Palette> = {
-    Automata: [LEAF, SANDSTONE, 0x38bde8, GREYSTONE, 0x3a7f45, ICE, EMBER, 0x3b3732],
-    Meadow: [meadow.low, meadow.sand, meadow.sea, meadow.rock, 0x75b86c, ICE, EMBER, 0x4b5143],
-    Ocean: [0x69c6a5, 0xb5e8ff, 0x2476c5, 0x435b71, 0x73e0e8, 0xa3f4ff, 0xff8b54, 0x344657],
-    Dunes: [dunes.low, dunes.sand, dunes.sea, dunes.rock, 0x9aa75d, 0xe8d39b, 0xe66d35, 0x514339],
-    Ember: [0x8eaf70, ember.sand, ember.sea, ember.rock, 0x5a5a2a, 0xffe08a, 0xff552e, 0x221a1a],
-    Frost: [0x7fb8a2, frost.sand, frost.sea, frost.rock, 0x6b9f82, ICE, 0xff8c72, 0x35404c],
-    Spectrum: [0x7ce7d3, 0xffb86b, 0x79a9ff, 0x586273, 0x70d6a3, 0xf7e77d, 0xff695e, 0x3f4355],
-    Monochrome: [0xf4f4f4, 0xbfc7d5, 0x8993a5, 0x586273, 0xa8b4aa, 0xe0e7ef, 0x777777, 0x3d424b],
-};
+import { voxelFaces, faceGeometry, setVoxelDetail, SOLID, voxelHash } from "../render/voxel";
+import { getPalette, getPaletteNames } from "./palettes";
+import { OrbitControls, type OrbitState } from "./orbit-controls";
 export class AutomataRenderer {
     readonly scene = new THREE.Scene();
     readonly camera = new THREE.PerspectiveCamera(42, 1, 0.1, 1000);
     readonly renderer: THREE.WebGLRenderer;
     onCellClick: ((index: number) => void) | null = null;
-    readonly controls: {
-        target: THREE.Vector3;
-        dragging: boolean;
-        x: number;
-        y: number;
-        theta: number;
-        phi: number;
-        radius: number;
-    } = { target: new THREE.Vector3(), dragging: false, x: 0, y: 0, theta: 0.72, phi: 1.0, radius: 44 };
+    readonly controls: OrbitState & { target: THREE.Vector3 };
+    private orbitControls: OrbitControls;
     private mesh: THREE.InstancedMesh;
     private decayMesh: THREE.InstancedMesh;
     private lodGeometry: THREE.BufferGeometry[] = [];
@@ -42,12 +33,13 @@ export class AutomataRenderer {
     private pointer = new THREE.Vector2();
     private cellIndices: Int32Array;
     private max: number;
-    private palette = PALETTES["Automata"];
+    private palette = getPalette("Automata");
     private states: Uint8Array = new Uint8Array();
     private size = 0;
     private spatial = false;
     private canvas: HTMLCanvasElement;
     private grid: THREE.GridHelper;
+    /** Create the scene, voxel meshes, lighting, controls, and resize listener. */
     constructor(host: HTMLElement) {
         this.canvas = document.createElement("canvas");
         this.canvas.className = "world-canvas";
@@ -63,11 +55,11 @@ export class AutomataRenderer {
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.scene.background = new THREE.Color(0x0b1725);
         this.scene.fog = new THREE.FogExp2(0x0b1725, 0.008);
-        this.scene.add(new THREE.HemisphereLight(0xcceaff, 0x263445, 2.0));
-        const key = new THREE.DirectionalLight(0xffe4bd, 2.8);
+        this.scene.add(new THREE.HemisphereLight(0xcceaff, 0x263445, 1.7));
+        const key = new THREE.DirectionalLight(0xffe4bd, 3.0);
         key.position.set(25, 35, 20);
         this.scene.add(key);
-        const rim = new THREE.DirectionalLight(0x56a9ff, 1.2);
+        const rim = new THREE.DirectionalLight(0x56a9ff, 1.5);
         rim.position.set(-24, 12, -20);
         this.scene.add(rim);
         const boxes = [[0, 0, 0, 1, 1, 1, 0xffffff] as [number, number, number, number, number, number, number]];
@@ -98,17 +90,21 @@ export class AutomataRenderer {
         this.grid = new THREE.GridHelper(120, 60, 0x34516a, 0x20364a);
         this.scene.add(this.grid);
         this.camera.position.set(25, 25, 34);
-        this.bindControls();
+        this.orbitControls = new OrbitControls(this.canvas, (event) => this.pickCell(event));
+        this.controls = Object.assign(this.orbitControls.state, { target: new THREE.Vector3() });
         this.resize();
         window.addEventListener("resize", this.resize);
     }
+    /** Replace the active material palette and recolor the current lattice. */
     setPalette(name: string) {
-        this.palette = PALETTES[name] ?? PALETTES["Automata"];
+        this.palette = getPalette(name);
         this.update(this.states, this.size);
     }
+    /** Return the names of palettes available to the UI. */
     getPaletteNames() {
-        return Object.keys(PALETTES);
+        return getPaletteNames();
     }
+    /** Rebuild instance transforms and colors from the current lattice buffer. */
     update(cells: Uint8Array, n: number, spatial = false) {
         this.states = cells;
         this.size = n;
@@ -116,7 +112,8 @@ export class AutomataRenderer {
         this.grid.position.y = -n / 2 - 0.6;
         this.grid.scale.setScalar(n / 48);
         let count = 0;
-        const offset = (n - 1) / 2;
+        const offset = (n - 1) / 2,
+            heightScale = 1 / Math.max(1, n - 1);
         let glowCount = 0;
         for (let z = 0; z < n; z++)
             for (let y = 0; y < n; y++)
@@ -130,7 +127,8 @@ export class AutomataRenderer {
                     this.mesh.setMatrixAt(count, this.dummy.matrix);
                     this.cellIndices[count] = x + n * (y + n * z);
                     const color = this.palette[spatial ? Math.min(s - 1, this.palette.length - 1) : s > 1 ? 3 : 0];
-                    this.color.setHex(color);
+                    const tone = 0.82 + 0.14 * y * heightScale + 0.28 * voxelHash(x, y, z);
+                    this.color.setHex(color).multiplyScalar(tone);
                     this.mesh.setColorAt(count, this.color);
                     count++;
                     if (s > 1 && !spatial) {
@@ -149,6 +147,7 @@ export class AutomataRenderer {
         this.decayMesh.instanceMatrix.needsUpdate = true;
         if (this.decayMesh.instanceColor) this.decayMesh.instanceColor.needsUpdate = true;
     }
+    /** Select a detail level for the current camera distance and render the scene. */
     render() {
         this.updateCamera();
         const radius = this.controls.radius;
@@ -160,6 +159,7 @@ export class AutomataRenderer {
         }
         this.renderer.render(this.scene, this.camera);
     }
+    /** Resize the drawing buffer and update the camera projection. */
     resize = () => {
         const w = this.canvas.clientWidth || innerWidth,
             h = this.canvas.clientHeight || innerHeight;
@@ -167,12 +167,15 @@ export class AutomataRenderer {
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
     };
+    /** Remove listeners and release renderer-owned GPU resources. */
     dispose() {
         window.removeEventListener("resize", this.resize);
+        this.orbitControls.dispose();
         this.renderer.dispose();
         (this.decayMesh.material as THREE.Material).dispose();
         for (const g of this.lodGeometry) g.dispose();
     }
+    /** Position the camera from the orbit-control state. */
     private updateCamera() {
         const c = this.controls;
         const p = Math.max(0.12, Math.min(Math.PI - 0.12, c.phi));
@@ -183,47 +186,17 @@ export class AutomataRenderer {
         );
         this.camera.lookAt(c.target);
     }
-    private bindControls() {
-        const el = this.canvas;
-        let startX = 0,
-            startY = 0,
-            moved = false;
-        el.addEventListener("pointerdown", (e) => {
-            this.controls.dragging = true;
-            this.controls.x = e.clientX;
-            this.controls.y = e.clientY;
-            startX = e.clientX;
-            startY = e.clientY;
-            moved = false;
-            el.setPointerCapture(e.pointerId);
-        });
-        el.addEventListener("pointermove", (e) => {
-            if (!this.controls.dragging) return;
-            const dx = e.clientX - this.controls.x,
-                dy = e.clientY - this.controls.y;
-            if (Math.hypot(e.clientX - startX, e.clientY - startY) > 4) moved = true;
-            this.controls.x = e.clientX;
-            this.controls.y = e.clientY;
-            this.controls.theta -= dx * 0.006;
-            this.controls.phi = Math.max(0.12, Math.min(Math.PI - 0.12, this.controls.phi + dy * 0.006));
-        });
-        el.addEventListener("pointerup", (e) => {
-            this.controls.dragging = false;
-            if (moved || !this.onCellClick) return;
-            const r = el.getBoundingClientRect();
-            this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-            this.updateCamera();
-            this.raycaster.setFromCamera(this.pointer, this.camera);
-            const hit = this.raycaster.intersectObject(this.mesh, false)[0];
-            if (hit?.instanceId !== undefined) this.onCellClick(this.cellIndices[hit.instanceId]);
-        });
-        el.addEventListener("pointercancel", () => (this.controls.dragging = false));
-        el.addEventListener(
-            "wheel",
-            (e) => {
-                this.controls.radius = Math.max(8, Math.min(240, this.controls.radius * Math.exp(e.deltaY * 0.001)));
-            },
-            { passive: true }
+    /** Raycast a pointer click and report the corresponding lattice index. */
+    private pickCell(event: PointerEvent) {
+        if (!this.onCellClick) return;
+        const rect = this.canvas.getBoundingClientRect();
+        this.pointer.set(
+            ((event.clientX - rect.left) / rect.width) * 2 - 1,
+            -((event.clientY - rect.top) / rect.height) * 2 + 1
         );
+        this.updateCamera();
+        this.raycaster.setFromCamera(this.pointer, this.camera);
+        const hit = this.raycaster.intersectObject(this.mesh, false)[0];
+        if (hit?.instanceId !== undefined) this.onCellClick(this.cellIndices[hit.instanceId]);
     }
 }

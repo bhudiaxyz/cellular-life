@@ -1,22 +1,31 @@
 # Cellular Life
 
-A browser-based interactive 3D cellular automata: seed the voxels, define the rules, watch life emerge.
+A browser-based 3D cellular automata lab. Seed a voxel lattice, shape the rules, and explore how
+life and matter emerge over time.
 
-## Play
+## Explore
 
+- Run classic 3D Life with built-in or custom birth, survival, and decay rules.
+- Switch to spatial matter and watch sand, water, and other materials interact.
+- Paint cells directly, orbit and zoom the 3D view, or start from a generated seed.
+- Export and import seeds as JSON, or export a self-contained HTML viewer.
+- Use WebGPU when available; the CPU simulation remains available as a fallback.
 
 ## Run it
 
 ```sh
 npm install
-npm run dev      # http://localhost:5031/cellular-life/
-npm run check    # deterministic simulation and rules checks
-npm run build    # production build in dist/
+npm run dev        # http://localhost:5031/cellular-life/
+npm run typecheck  # TypeScript check
+npm run check      # deterministic simulation assertions
+npm run build      # production build in dist/
 ```
 
-The WebGL renderer caps the device pixel ratio at 2 to limit drawing-buffer cost on high-density
-screens.
+## Controls
 
+- Drag to orbit, scroll to zoom, and click a voxel to paint with the selected element.
+- Space toggles Run/Pause; `.` or Right Arrow advances one generation.
+- `R` creates a new seed; Escape pauses the simulation.
 
 ## License
 

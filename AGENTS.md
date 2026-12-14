@@ -4,65 +4,73 @@ Instructions for coding agents working in this repository. Explicit user instruc
 
 ## Project facts
 
-- Voxel god game on a floating island: TypeScript, Vite, three.js; package manager npm. `CONTRIBUTING.md` is the design document; source file headers cite its sections (`CONTRIBUTING.md "4. Worlds"`).
+- Cellular Life is a browser-based 3D cellular-automata lab built with TypeScript, Vite, and three.js.
+- Package manager: npm.
 - Commands:
-  - `npm run dev`: dev server on port 5221 (`/cellular-life/`).
-  - `npm run typecheck`.
-  - `npm run check`: headless asserts in `scripts/check.ts` (worlds, terraforming invariants, rules, AI games, GPU tiers). This is the test suite; there is no test framework.
-  - `npm run build`.
-  - There is currently no browser smoke-test script; use `npm run build` for entry-point and bundling changes.
-  - `npm run format`: Prettier (run it on the files you touch only).
-- `src/core/` is pure (no DOM, no three.js) so it runs headless in `scripts/check.ts`. `src/render/` reads game state and never writes it.
-- Terrain must keep the one-step rule (`core/world.ts`): every edit goes through `raise` / `lower` (or uses `relax`). `npm run check` asserts it.
-- No TypeScript parameter properties in `src/core/` (Node's type stripping in `scripts/check.ts` can't run them).
-- **Macro and micro voxels everywhere.** Every object in the world is built the same way: a chunky silhouette designed in macro voxels, each meshed as finer micro voxels with their own jitter (`render/voxel.ts`, CONTRIBUTING.md §9 has the size table). Design shapes as macro boxes and mesh them through `voxelFaces` / `geo` (or, for surfaces drawn another way, keep the same two-level grid: terrain tiles, water texels, cloud shading, overlay tiles, chips). Never add raw three.js primitives, flat sprites or smooth meshes to the world. Detail scales by tier (`setVoxelDetail` / `setTerrainDetail`, called once at boot before anything is meshed), so never hard-code `SUB` or `MICRO` assumptions.
-- Where things live: people in `render/characters.ts`; settlements, banner, Wonder, totem and the hand in `render/buildings.ts`; trees, undergrowth, stones and wildlife in `render/nature.ts`; food (fruit, herbs, fungi, root crops) in `render/food.ts`, kept separate from scenery; shared shapes and the mesher in `render/voxel.ts`; every shared colour in `core/colors.ts` (pure, no imports) and the era palettes in `render/materials.ts`; particle looks in `render/fx.ts` (the pool is `fx/effects.ts`); weather and waterfalls in `fx/weather.ts`, the day / night cycle, its lights and lightning in `render/daylight.ts`; shared voxel handling (detail levels `SUB` / `MICRO`, corner shading, the quad split, the sway materials) in `render/voxel.ts`; the rules' tables, types and tuning constants in `core/rules.ts` (the simulation is `core/game.ts`); the tutorials (basic, intermediate and advanced: `COURSES`) in `ui/tutorial.ts`; every HUD icon (voxel designs, `icon(id)`) in `ui/icons.ts`; weather, holy-site and goal rules in `core/rules.ts` / `core/difficulty.ts` (`GOALS`, `BOONS`, `scoreFor`); rival personas in `core/rival.ts` (`PERSONAS`); the scene in `render/view.ts`, the camera in `render/camera.ts`, its buildings and settlement props in `render/settlements.ts`, its walkers and contact shadows in `render/walkers.ts`, its tile layers (overlay, cast preview, impact rings, ice, fog of war) in `render/tiles.ts`, its stand-alone parts (water, shore, sky, fog, ice, overlay and preview tiles, the diorama pass) in `render/surfaces.ts`; the High scores table in `store/local_scores.ts` and the online Hall of Fame in `store/remote_scores.ts` (shared as-is with the sibling games; schema `tribal_lands`, `db/high_scores.sql`).
-- Difficulty comes only from `core/difficulty.ts` (bands of ten worlds, as in the sibling projects); device quality only from `render/tier.ts` (five tiers down to 2016-18 phones). Add a knob to the table there rather than branching on world numbers or GPUs elsewhere.
-- The rival AI (`core/rival.ts`) uses only `Game.cast` and public game state: no rule exceptions.
-- Keep imports one way and free of runtime cycles: UI, input and models import tables from `core/rules.ts`, not the `Game`; type-only links use `import type`.
-- Shader-driven drops (weather, falls) and the sway materials patch three.js materials with `onBeforeCompile`; give each distinct shader its own `customProgramCacheKey`, because the default key is the patch function's source and shared closures would compile to one program.
-- Unlit things in the world (particles, drops) must follow the day cycle's light (`Effects.light`, the `light` uniforms), or they glow at night.
-- Particles: ask for an effect by name (`view.fx.play`) and add looks as presets in `render/fx.ts`; terrain changes already make their own digging particles. Keep them small, few and dim.
-- New mechanics a newcomer must learn get a tutorial step (`ui/tutorial.ts`) as well as How to play.
-- New building models or nature varieties need a How to play carousel entry (`ui/menu.ts`) so players can recognise them.
-- The app renders through `src/automata/renderer.ts`; keep touch layouts in `src/styles.css`.
-- Keep the `tl-save` localStorage format backward-compatible (`store/local_scores.ts`: reached, won, stars, daily, mode, losses, seenHelp, name, scores, quality, lefty). Add fields with defaults; never rename or repurpose one. Don't invalidate players' progress.
-- Keep the frame loop's idle behaviour (main.ts, CONTRIBUTING.md §15): anything that starts animation from outside the frame loop must call `wake()`.
-- All worlds, names, characters, art, sound and music are original. Don't copy layouts, names or assets from existing games.
+    - `npm run dev`: start Vite on port 5031 (`/cellular-life/`).
+    - `npm run typecheck`: run `tsc --noEmit`.
+    - `npm run check`: deterministic headless assertions in `scripts/check.ts`.
+    - `npm run build`: type-check and create the Vite production bundle.
+    - `npm run format`: run the configured Prettier command; format only files in scope when possible.
+- There is no configured browser smoke-test script.
+- `src/main.ts` starts `src/app/app.ts`, the composition root.
+- `src/app/simulation-session.ts` owns simulation state; it has no DOM dependency.
+- `src/app/simulation-view.ts` projects read-only state into the interface and renderer.
+- `src/app/controls.ts` translates UI events into actions; it does not own simulation logic.
+- `src/app/emblem.ts` draws the app-specific splash emblem.
+- `src/automata/` contains rule definitions, seeds, bounded and sparse-world simulation, optional
+  WebGPU compute, palettes, camera controls, and the three.js renderer.
+- `src/core/life.ts`, `src/core/colors.ts`, and `src/core/palette.ts` support the splash and active
+  automata visuals.
+- `src/render/voxel.ts` is the public facade for `voxel-mesher.ts` and `voxel-shapes.ts`.
+- `index.html` and `src/styles.css` define the app shell, splash, and responsive interface.
+- Some modules in `src/fx/`, `src/store/`, `src/player/`, and portions of `src/core/` and `src/render/`
+  are retained from an earlier game implementation and are not connected to the current app flow.
+  Confirm actual imports and callers before extending them.
+- `npm run check` imports TypeScript modules directly for headless checks. Avoid syntax unsupported
+  by the configured Node type-stripping path in files reached by that script.
 
 ## Working
 
-- Read the files the user names first, then expand only as far as needed (callers, consumers, the related check). Use `rg` and targeted globs; skip `node_modules`, `dist` and lockfiles.
-- Make the smallest change that fully solves the task. No unrelated refactors, cleanup, dependency changes or formatting.
-- **Colours live in `core/colors.ts`.** It is the one home for every colour shared across the project (models, effects, biome and tribe palettes, HUD, main.ts) and has no imports, so anything in any layer, core included, can import it without pulling in other code or creating a cycle. Keep it that way: plain named `0x` constants only, no imports, no logic. A colour a second file needs moves there; never re-type its literal.
-- **Never copy a constant.** A value used in more than one place (a colour, a radius, a rule number, a limit) is declared once, in the module that owns it, and imported everywhere else. Don't redeclare it locally, re-type its literal, or restate it in a comment as a number ("radius 4 (BLESS_R)"); import `BLESS_R`. Text that quotes a rule (blurbs, How to play) is built from the constant. Homes: rule numbers in `core/rules.ts`, difficulty in `core/difficulty.ts`, world size and terrain in `core/world.ts`, named colours in `core/colors.ts` (biome and tribe palettes in `core/palette.ts` reference them), era palettes in `render/materials.ts`, voxel sizes in `render/voxel.ts` / `render/terrain.ts`, device knobs in `render/tier.ts`. A value only one file uses stays private to it, named, not a bare magic number.
-- Follow existing conventions and reuse existing helpers before adding new ones. Avoid abstractions for a single use.
-- No `any`, `@ts-ignore` or loosened compiler settings to make code compile. Use assertions only where the invariant is real.
-- Browser code: no Node-only APIs. Clean up listeners, observers, timers and GPU resources when their lifecycle ends. Avoid allocation and DOM queries in the frame loop.
-- Insert names and labels with `textContent` or the existing escaper, never raw HTML.
-- Don't add, remove or upgrade dependencies unless the task needs it.
+- Read named files first, then inspect only the relevant callers, consumers, and checks.
+- Make the smallest change that fully addresses the request; preserve unrelated user changes.
+- Keep simulation state and rules separate from DOM presentation.
+- Preserve synchronous generation semantics: read the old lattice and write the next generation
+  separately.
+- Validate imported seed data before changing session state. Never evaluate user-authored code.
+- Use the existing voxel mesher and shape helpers for voxel geometry.
+- Use `textContent` for dynamic labels and escape values when generating standalone HTML.
+- Keep imports one-way; use `import type` for type-only dependencies.
+- Reuse existing rule, color, palette, and geometry helpers instead of duplicating constants.
+- Do not add, remove, or upgrade dependencies unless required by the task.
+- Do not commit, push, change branches, rewrite history, or discard unrelated work unless asked.
 
 ## Comments and docs
 
-- Substantive source files start with a structured header: Purpose, Operations, Usage, Highlights, See also. Keep it accurate when the file changes; don't add one to config or trivial files.
-- Inline comments explain non-obvious constraints, invariants and browser or GPU quirks, never what the code plainly does. No diary notes or instructions to agents in source.
-- When a change invalidates documentation, update it in the same change. Technical detail goes in `CONTRIBUTING.md`; tuning numbers live in code, in their owning module (see "Never copy a constant"). `README.md` stays player-facing.
+- Substantive TypeScript files start with a structured header containing `Purpose`, `Usage`,
+  `Highlights`, and `See also`. Do not include an `Operations` section.
+- Give each named function and method a concise doc comment describing its intent or contract.
+  Clear containing functions may explain the role of trivial anonymous callbacks.
+- Inline comments explain non-obvious constraints and invariants, not obvious statements.
+- Keep `README.md` player-facing. Put architecture, simulation details, and development commands
+  in `CONTRIBUTING.md`.
+- Keep all Markdown documentation specific to Cellular Life and the current source tree.
 
 ## Testing and verification
 
-- New rules, terraforming or AI changes get an assert in `scripts/check.ts`. Keep checks deterministic. Never weaken an assert to make it pass.
-- After a change, run the narrowest relevant check: usually `npm run typecheck` and `npm run check`. Add `npm run build` and the smoke test for UI, entry-point or build changes.
-- Visual changes: look at the running app (Playwright screenshots work with `--use-angle=swiftshader`) on a desktop viewport and a touch phone in both orientations.
-- If something can't be verified, say exactly what and why. Don't claim it works.
+- New or changed automata behavior should have a deterministic assertion in `scripts/check.ts`.
+- Run the narrowest relevant check, generally `npm run typecheck` and `npm run check`.
+- Run `npm run build` for entry-point, renderer, HTML, or bundling changes.
+- State clearly what was and was not verified; do not claim unverified behavior.
 
 ## Safety
 
-- Preserve user changes unrelated to the task. Don't revert code because it differs from what you expected.
-- Never commit, push, change branches, rewrite history or delete files unless asked.
-- Don't bypass hooks or checks (`--no-verify`, disabled asserts).
-- Never expose secrets. Browser-exposed env values are public.
+- Preserve unrelated user changes and never expose secrets.
+- Do not bypass hooks or checks.
+- Use only browser-safe APIs in browser modules; clean up listeners, timers, and GPU resources with
+  their lifecycle.
 
 ## Reporting
 
-- Be concise. Give the root cause first on failures, and state what was verified and what wasn't.
-- Keep post-change summaries short (about five bullets). Reviews, plans and explanations the user asks for can be as long as they need.
+- State the root cause first when a check fails.
+- Keep routine implementation summaries concise; include relevant files and validation results.

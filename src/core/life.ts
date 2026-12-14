@@ -5,15 +5,14 @@
  *   Conway's Game of Life carried into three dimensions: each cell counts its 26 neighbours, a dead
  *   cell with BIRTH live neighbours is born and a live one with a SURVIVE count lives on.
  *
- * Operations
- *   - lifeStep(cells, n): the next generation of an n³ lattice (cells outside it are dead).
- *   - PULSAR: the seed of a period-2 oscillator in a LIFE_N³ lattice.
- *
  * Highlights
  *   - PULSAR alternates between the cells with exactly one coordinate on the faces of the inner
  *     4³ box (a hollow ball) and those with exactly two (the box's edges): scripts/check.ts asserts it.
  *
- * See also: ui/emblem.ts (the splash draws both generations), scripts/check.ts.
+ * Usage
+ *   Used by app/emblem.ts and the deterministic headless checks.
+ *
+ * See also: app/emblem.ts (the splash draws both generations), scripts/check.ts.
  */
 
 /** Neighbour counts that give birth to a dead cell and keep a live one alive. */

@@ -2,31 +2,33 @@
  * Math — the small numeric helpers every layer shares (core, render, fx).
  *
  * Purpose
- *   One copy, so the simulation and the view agree (after trench-run's core/math.ts). Pure: no DOM,
- *   no three.js, no imports, so any module and the headless checks can use it without cycles.
+ *   Keep common numeric behavior consistent across the simulation and view. Pure: no DOM, no
+ *   three.js, and no imports, so any module and the headless checks can use it without cycles.
  *
- * Operations
- *   - clamp(v, lo, hi): v limited to [lo, hi].
- *   - lerp(a, b, t): a .. b by t (not clamped).
- *   - angleDiff(a, b): the signed shortest turn from b to a (radians, -π .. π).
- *   - rng(seed): the seeded generator every procedural system and the simulation use: mulberry32
- *     (from mayhem-miner), () => number in [0, 1). The same seed always gives the same world,
- *     names and AI choices, so scripts/check.ts can replay games. Cosmetic randomness (sparks)
- *     uses Math.random() on purpose.
+ * Usage
+ *   Imported by core/noise.ts and deterministic simulation modules.
+ *
+ * Highlights
+ *   - Dependency-free helpers can be used in both browser code and headless checks.
  *
  * See also: core/noise.ts (hash and value noise).
  */
+/** Constrain a number to the inclusive interval from lo to hi. */
 export const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
+/** Linearly interpolate from a to b by the unbounded fraction t. */
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/** Return the signed shortest angular difference from b to a. */
 export const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
+/** Smoothly interpolate from 0 to 1 as x moves between a and b. */
 export const smooth = (a: number, b: number, x: number) => {
     const t = clamp((x - a) / (b - a), 0, 1);
     return t * t * (3 - 2 * t);
 };
 
+/** Create a deterministic pseudo-random number generator for the given seed. */
 export function rng(seed: number): () => number {
     let a = seed >>> 0;
     return () => {

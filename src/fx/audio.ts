@@ -1,31 +1,24 @@
 /**
- * Audio — tiny WebAudio synth: effects for every game event and a procedural tribal soundtrack.
- * No audio files. Follows mayhem-miner's synth (same voices, buses and look-ahead scheduler).
+ * Audio — Web Audio synthesizer for the retained island game's effects and soundtrack.
  *
- * Operations
- *   - unlock(): creates the AudioContext (master → sfx and music buses) and the noise buffer,
- *     and starts the music scheduler; or resumes a suspended context. Call from a user gesture.
- *   - tone() / noise() / drum(): an oscillator with glide and decay; a filtered noise slice;
- *     a pitch-dropping sine "tom".
- *   - sfx: one entry per game event and power (build, clash, quake, flatten, banner, blessing,
- *     wonder, era, donate, defect, …) plus UI ticks. sfxAt(name, pan, vol): one of them from a
- *     place (main.ts: panned by where it is on screen, quieter the further off).
- *   - Music: an original 8-bar loop in D minor pentatonic: a triangle "flute" lead from MELODY
- *     (scale degrees, 0 = rest), a pulse bass on each bar's root, toms and shaker. setWar(0..1)
- *     raises the tempo (96 → 132 BPM) and the drums as battles rage.
- *   - toggleMute() / isMuted(): master on / off, persisted in localStorage 'tl-muted'.
- *   - suspendAudio() / resumeAudio(): the idle loop (main.ts) stops the audio clock while asleep.
+ * Purpose
+ *   Generate event sounds and a procedural music loop without external audio assets.
  *
  * Highlights
  *   - Before unlock() every call is a silent no-op. Timing uses the audio clock.
  *
- * See also: main.ts (event routing).
+ * Usage
+ *   Standalone retained-game audio module; the current automata app does not call it.
+ *
+ * See also: core/math.ts.
  */
 import { clamp } from "../core/math";
+/** Return the current audio time, or zero before the context is unlocked. */
 const now = () => ctx?.currentTime ?? 0;
 /** Seconds from a lightning flash to its thunder. */
 const THUNDER_S = 0.7;
 
+/** Named sound-effect callbacks used by event and UI feedback. */
 export const sfx: Record<string, () => void> = {
     build: () => [523, 784].forEach((f, i) => tone(f, 0.12, "triangle", 0.07, f, now() + i * 0.07)),
     grow: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.12, "triangle", 0.06, f, now() + i * 0.06)),
@@ -86,6 +79,7 @@ let war = 0;
 let nextNote = 0;
 let step = 0;
 
+/** Create or resume the audio context in response to a user gesture. */
 export function unlock() {
     if (ctx) return void ctx.resume();
     ctx = new AudioContext();
@@ -105,18 +99,21 @@ export function unlock() {
     setInterval(schedule, 25);
 }
 
+/** Toggle and persist the master mute state. */
 export function toggleMute() {
     muted = !muted;
     localStorage.setItem("tl-muted", muted ? "1" : "0");
     if (ctx) master.gain.value = muted ? 0 : 0.6;
     return muted;
 }
+/** Return whether audio is currently muted. */
 export const isMuted = () => muted;
 
-/** Suspend the audio clock while the game idles (main.ts), and resume it on wake. */
+/** Suspend the audio clock while idle, and resume it on wake. */
 export function suspendAudio() {
     if (ctx?.state === "running") void ctx.suspend();
 }
+/** Resume the audio context after the app wakes. */
 export function resumeAudio() {
     if (ctx?.state === "suspended") void ctx.resume();
 }
@@ -126,6 +123,7 @@ export function setWar(v: number) {
     war += (clamp(v, 0, 1) - war) * 0.03;
 }
 
+/** Convert a MIDI note number to its frequency in hertz. */
 const midi = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
 /**
@@ -151,6 +149,7 @@ export function sfxAt(name: string, pan: number, vol: number) {
     }
 }
 
+/** Schedule a synthesized oscillator tone with a frequency glide and exponential decay. */
 function tone(freq: number, dur: number, type: OscillatorType, vol: number, to = freq, at = 0, bus = out) {
     if (!ctx) return;
     const t = at || ctx.currentTime;
@@ -166,10 +165,12 @@ function tone(freq: number, dur: number, type: OscillatorType, vol: number, to =
     o.stop(t + dur);
 }
 
+/** Create a short tom-like sound from a descending sine tone. */
 function drum(freq: number, dur: number, vol: number, at = 0, bus = out) {
     tone(freq * 2, dur, "sine", vol, freq * 0.5, at, bus);
 }
 
+/** Schedule filtered noise with a falling cutoff and exponential decay. */
 function noise(dur: number, vol: number, cutoff: number, at = 0, bus = out) {
     if (!ctx) return;
     const t = at || ctx.currentTime;
@@ -187,6 +188,7 @@ function noise(dur: number, vol: number, cutoff: number, at = 0, bus = out) {
     src.stop(t + dur);
 }
 
+/** Fill the audio look-ahead window with melody, bass, tom, and shaker notes. */
 function schedule() {
     if (!ctx || ctx.state !== "running" || muted) return;
     const eighth = 60 / (96 + 36 * war) / 2;

@@ -5,18 +5,17 @@
  *   Deterministic noise: the same seed always gives the same values, so worlds and weather are
  *   stable across runs and machines.
  *
- * Operations
- *   - hash2(x, y, seed): an integer-lattice hash in [0, 1).
- *   - noise2(seed): 2D value noise in [-1, 1] with a quintic fade (from voxel-planet's rng.ts).
- *   - fbm(noise, x, y, octaves): fractal layers of any 2D noise.
- *
  * Highlights
  *   - Pure (only core/math.ts): imported by core, render and the Node checks alike.
  *
- * See also: core/math.ts (rng, lerp), core/world.ts, core/game.ts; CONTRIBUTING.md "4. Worlds".
+ * Usage
+ *   Available to deterministic procedural features; the current automata app does not import it.
+ *
+ * See also: core/math.ts.
  */
 import { lerp } from "./math";
 
+/** Apply quintic interpolation easing to a unit-interval coordinate. */
 const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
 /** Integer-lattice hash in [0, 1). */
@@ -27,6 +26,7 @@ export function hash2(x: number, y: number, seed: number) {
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** Create a seeded two-dimensional value-noise sampler. */
 export function noise2(seed: number) {
     return (x: number, y: number) => {
         const xi = Math.floor(x),
@@ -41,6 +41,7 @@ export function noise2(seed: number) {
     };
 }
 
+/** Combine successively finer samples into normalized fractal Brownian motion. */
 export function fbm(n: (x: number, y: number) => number, x: number, y: number, octaves = 4) {
     let amp = 1,
         f = 1,

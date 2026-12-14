@@ -1,3 +1,17 @@
+/**
+ * Chunked-world simulation step.
+ *
+ * Purpose
+ *   Advance an unbounded sparse voxel world with movement and material reactions.
+ *
+ * Usage
+ *   Use with ChunkedVoxelWorld for sparse worlds that exceed the bounded automata lattice.
+ *
+ * Highlights
+ *   - Reactions evaluate against the prior generation and commit together after movement.
+ *
+ * See also: chunked-world.ts, reactions.ts.
+ */
 import { ChunkedVoxelWorld } from "./chunked-world";
 import { applyReactions, MATERIAL_ID, type Reaction } from "./reactions";
 /** One deterministic tick for an unbounded sparse world. Sand falls; water falls then flows;

@@ -5,21 +5,15 @@
  *   Keeps colour out of the rendering code, so a biome's whole look (sea, sand, grass bands,
  *   rock, snow caps, strata, sky) is tuned in one place.
  *
- * Operations
- *   - BIOME_PALETTES[biome]: the land, water and sky colours for that biome. Ember worlds have a
- *     lava sea (`glowSea`), drawn bright enough to bloom.
- *   - TRIBES[t]: name, primary (clothes, roofs, flags) and accent (trims, totem sun) colours.
- *   - SKINS / HAIRS: walker variety, picked per walker id.
- *   - topColor(p, h, sea): the colour of a column's top by height above the sea.
- *   - shadeHex(c, k): a 0xRRGGBB colour scaled by k; cssHex(c): it as a CSS "#rrggbb" string.
- *
  * Highlights
  *   - The UI theme (parchment, gold, sky) lives in styles.css as CSS variables; nothing here
  *     needs to reach the DOM.
  *   - Colours other files also use come from core/colors.ts (snow, frost stone, dune ochre ...).
  *
- * See also: core/colors.ts (shared colours), render/terrain.ts, render/characters.ts, render/buildings.ts, render/nature.ts;
- * CONTRIBUTING.md "9. Look and feel".
+ * Usage
+ *   Used by automata/palettes.ts and app/emblem.ts.
+ *
+ * See also: core/colors.ts, automata/palettes.ts, app/emblem.ts.
  */
 type Biome = "meadow" | "dunes" | "frost" | "ember";
 const MAX_H = 8;
@@ -127,11 +121,14 @@ export const TRIBES: TribeLook[] = [
 export const SKINS = [0xf2cda6, 0xdca474, 0xa86c42, 0x6e4426];
 export const HAIRS = [0x3a2414, 0x7a4a1e, 0xd8b060, 0x161214];
 
+/** Blend two packed RGB colors channel-by-channel. */
 const mix = (a: number, b: number, t: number) => {
+    /** Interpolate one eight-bit color channel. */
     const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
     return ch(16) | ch(8) | ch(0);
 };
 
+/** Select or interpolate the surface color for a column's height relative to sea level. */
 export function topColor(p: BiomePalette, h: number, sea: number) {
     if (h <= sea) return p.seabed;
     if (h === sea + 1) return p.sand;
@@ -140,9 +137,12 @@ export function topColor(p: BiomePalette, h: number, sea: number) {
     return mix(p.low, p.high, (h - sea - 2) / Math.max(1, MAX_H - sea - 4));
 }
 
+/** Format a packed RGB color as a CSS hexadecimal string. */
 export const cssHex = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
 
+/** Scale the brightness of a packed RGB color while clamping each channel. */
 export function shadeHex(c: number, k: number) {
+    /** Scale and clamp one eight-bit color channel. */
     const ch = (s: number) => Math.min(255, Math.round(((c >> s) & 255) * k)) << s;
     return ch(16) | ch(8) | ch(0);
 }

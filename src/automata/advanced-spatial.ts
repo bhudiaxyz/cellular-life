@@ -1,6 +1,20 @@
+/**
+ * Declarative spatial automaton evaluator.
+ *
+ * Purpose
+ *   Execute compiled material rules against a bounded voxel lattice.
+ *
+ * Usage
+ *   Called by the app session when a spatial rule program is active.
+ *
+ * Highlights
+ *   - Applies conversions and decay from the previous generation before committing results.
+ *
+ * See also: rule-language.ts, reactions.ts, life.ts.
+ */
 import type { Program, RuleStatement } from "./rule-language";
 import { MATERIAL_ID } from "./reactions";
-import { index3 } from "./engine";
+import { index3 } from "./life";
 const OFFSETS: readonly [number, number, number][] = [
     [1, 0, 0],
     [-1, 0, 0],
@@ -12,6 +26,7 @@ const OFFSETS: readonly [number, number, number][] = [
 /** Executes declarative local material rules synchronously on a bounded lattice. */
 export function stepProgram(cells: Uint8Array, size: number, program: Program): Uint8Array {
     const out = cells.slice(),
+        /** Count matching face-adjacent materials in the previous generation. */
         countAt = (x: number, y: number, z: number, material: number) => {
             let n = 0;
             for (const [dx, dy, dz] of OFFSETS) {
@@ -31,6 +46,7 @@ export function stepProgram(cells: Uint8Array, size: number, program: Program): 
             }
             return n;
         };
+    /** Evaluate one parsed comparison operator. */
     const compare = (a: number, op: string, b: number) =>
         op === ">=" ? a >= b : op === ">" ? a > b : op === "=" ? a === b : op === "<=" ? a <= b : a < b;
     for (let z = 0; z < size; z++)

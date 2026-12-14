@@ -18,9 +18,31 @@
             href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap"
             rel="stylesheet"
         />
+        <style>
+            #boot {
+                position: fixed;
+                z-index: 10000;
+                inset: 0;
+                display: grid;
+                place-items: center;
+                overflow: auto;
+                background: radial-gradient(ellipse at 50% 38%, #123344, #09131f 72%);
+                color: #e9f1f8;
+            }
+            #boot .ls-frame {
+                position: relative;
+                padding: 20px;
+                text-align: center;
+            }
+            #boot .ls-emblem {
+                width: min(180px, 42vw);
+                height: min(190px, 45vw);
+                margin: 0 auto;
+            }
+        </style>
     </head>
     <body>
-        <div class="app-shell">
+        <div class="app-shell" id="app-shell" inert>
             <header class="topbar">
                 <a class="brand" href="#"
                     ><span class="brand-mark">✳</span><span> CELLULAR <b>LIFE</b></span
@@ -218,6 +240,29 @@ decay algae when life < 2</textarea>
                 <span>BHUDIA.XYZ VOXEL TECHNOLOGY <b>×</b> CELLULAR AUTOMATA</span
                 ><span>MOORE / VON NEUMANN · 3D LATTICE</span>
             </footer>
+        </div>
+        <div id="boot" role="status" aria-live="polite">
+            <div class="ls-bg" aria-hidden="true"><div class="ls-rays"></div><div class="ls-clouds"></div></div>
+            <div class="ls-frame">
+                <div class="ls-emblem" aria-hidden="true"></div>
+                <h1 class="ls-title">Cellular<span>Life</span></h1>
+                <div class="ls-rule"></div>
+                <p id="boot-sub" class="ls-sub">Seed the voxels. Set the rules. Watch life emerge.</p>
+                <div class="ls-load">
+                    <span>Loading</span>
+                    <span
+                        id="boot-gauge"
+                        class="ls-gauge"
+                        role="progressbar"
+                        aria-label="Startup progress"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow="0"
+                        ><span id="boot-progress"></span
+                    ></span>
+                </div>
+                <p id="boot-step" class="ls-tip">Starting…</p>
+            </div>
         </div>
         <script type="module" src="/src/main.ts"></script>
     </body>

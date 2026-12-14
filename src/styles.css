@@ -7,3 +7,260 @@
 
 /* Programmable rule editor */
 #rule-program{width:100%;min-height:132px;resize:vertical;background:#0b1725;color:#cfe7e9;border:1px solid #29485a;border-radius:7px;padding:10px;font:12px/1.55 ui-monospace,SFMono-Regular,monospace;tab-size:2} .button-row{display:flex;gap:8px;margin-top:8px}.hint{display:block;color:#8ba5b5;font-size:11px;line-height:1.5;margin-top:7px}
+
+.axis-legend span:nth-child(1){color:#ff8a80;border-color:#8a4b4d}.axis-legend span:nth-child(2){color:#8ce99a;border-color:#426d4c}.axis-legend span:nth-child(3){color:#82b1ff;border-color:#3e5e8a}
+
+*{scrollbar-color:#40576c #101e2d;scrollbar-width:thin}*::-webkit-scrollbar{width:8px;height:8px}*::-webkit-scrollbar-track{background:#101e2d}*::-webkit-scrollbar-thumb{background:#40576c;border:2px solid #101e2d;border-radius:8px}*::-webkit-scrollbar-thumb:hover{background:#5b7891}
+
+#boot {
+    --boot-blue: #6ec6ff;
+    --boot-gold: #e8c77b;
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: grid;
+    place-items: center;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    overflow: auto;
+    background: radial-gradient(ellipse at 50% 38%, #123344, #09131f 72%);
+    color: #e9f1f8;
+    transition:
+        opacity 0.7s ease,
+        background 0.7s ease;
+}
+
+#boot.ready {
+    pointer-events: none;
+    opacity: 0;
+}
+
+#boot.error .ls-sub {
+    color: #ffb4a8;
+}
+
+.ls-bg {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.ls-rays {
+    position: absolute;
+    inset: -40px;
+    background: radial-gradient(circle, #70e0bb26 1.5px, transparent 2px) 0 0 / 40px 40px;
+    mask: radial-gradient(ellipse at 50% 38%, #000, transparent 75%);
+    animation: ls-drift 30s linear infinite;
+}
+
+.ls-clouds {
+    position: absolute;
+    right: -50%;
+    bottom: 0;
+    left: -50%;
+    height: 45%;
+    background:
+        linear-gradient(90deg, #70e0bb33 1px, transparent 1px) 0 0 / 48px 48px,
+        linear-gradient(#70e0bb33 1px, transparent 1px) 0 0 / 48px 48px;
+    transform: perspective(300px) rotateX(60deg);
+    transform-origin: bottom;
+    mask: linear-gradient(transparent, #000 70%);
+    animation: ls-roll 4s linear infinite;
+}
+
+.ls-frame {
+    position: relative;
+    z-index: 1;
+    width: min(100%, 560px);
+    padding: 20px;
+    text-align: center;
+}
+
+.ls-emblem {
+    width: min(180px, 42vw);
+    height: min(190px, 45vw);
+    margin: 0 auto 6px;
+    filter: drop-shadow(0 12px 18px #0007);
+}
+
+.ls-emblem svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 0 10px #70e0bb55);
+    animation: ls-float 4s ease-in-out 2.2s infinite;
+}
+
+.ls-emblem .c {
+    animation: ls-drop 0.55s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+}
+
+.ls-emblem .b .c {
+    animation: none;
+}
+
+.ls-emblem .a {
+    animation: ls-gen-a 2.4s ease-in-out 1.8s infinite;
+}
+
+.ls-emblem .b {
+    opacity: 0.06;
+    animation: ls-gen-b 2.4s ease-in-out 1.8s infinite;
+}
+
+.ls-emblem .floor {
+    opacity: 0.7;
+}
+
+.ls-title {
+    margin: 6px 0 4px;
+    color: #c8ffe8;
+    font-size: clamp(34px, 8vmin, 72px);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: 0.04em;
+    text-indent: 0.04em;
+    text-shadow:
+        0 3px 0 #1f7a5a,
+        0 5px 0 #0a3a2a,
+        0 0 30px #70e0bb80;
+}
+
+.ls-title span {
+    display: block;
+    color: var(--boot-blue);
+    font-size: 0.72em;
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
+    text-shadow:
+        0 3px 0 #1f3a5a,
+        0 0 20px #6ec6ff80;
+}
+
+.ls-rule {
+    width: min(360px, 64vw);
+    height: 1px;
+    margin: 14px auto 12px;
+    background: linear-gradient(90deg, transparent, var(--accent) 20% 80%, transparent);
+}
+
+.ls-sub {
+    margin: 6px 0 12px;
+    color: #ffeccc;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-shadow: 0 1px 0 #000;
+}
+
+.ls-load {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin: 22px auto 10px;
+    color: var(--boot-blue);
+    font: 600 11px 'DM Mono', monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.ls-gauge {
+    width: min(260px, 60vw);
+    height: 7px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #1e2c40;
+    box-shadow:
+        inset 0 1px 2px #0008,
+        0 0 0 1px color-mix(in srgb, var(--boot-gold) 50%, transparent);
+}
+
+.ls-gauge span {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #4aa8ff, #9fe0ff);
+    box-shadow: 0 0 8px #6ec6ff88;
+    transition: width 0.25s ease;
+}
+
+.ls-tip {
+    color: #ffeccc;
+    font-size: 13px;
+    animation: ls-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ls-drop {
+    from {
+        transform: translateY(-40px);
+        opacity: 0;
+    }
+}
+
+@keyframes ls-float {
+    50% {
+        transform: translateY(-5px);
+    }
+}
+
+@keyframes ls-gen-a {
+    0%,
+    40%,
+    100% {
+        opacity: 1;
+    }
+
+    50%,
+    90% {
+        opacity: 0.06;
+    }
+}
+
+@keyframes ls-gen-b {
+    0%,
+    40%,
+    100% {
+        opacity: 0.06;
+    }
+
+    50%,
+    90% {
+        opacity: 1;
+    }
+}
+
+@keyframes ls-roll {
+    to {
+        background-position:
+            0 48px,
+            0 48px;
+    }
+}
+
+@keyframes ls-drift {
+    to {
+        background-position: 40px 40px;
+    }
+}
+
+@keyframes ls-pulse {
+    50% {
+        opacity: 0.45;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ls-rays,
+    .ls-clouds,
+    .ls-emblem *,
+    .ls-emblem svg,
+    .ls-tip {
+        animation: none;
+    }
+
+    #boot {
+        transition: none;
+    }
+}

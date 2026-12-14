@@ -1,25 +1,44 @@
-/** Sparse, signed-coordinate voxel storage. Empty chunks are never allocated and are reclaimed
- * automatically. Coordinates are unbounded integers; chunk payloads are compact Uint8Arrays. */
+/**
+ * Sparse, signed-coordinate voxel storage.
+ *
+ * Purpose
+ *   Store an unbounded voxel world in compact, lazily allocated chunks.
+ *
+ * Usage
+ *   Used by world-simulation.ts and material reactions.
+ *
+ * Highlights
+ *   - Empty chunks are never allocated and are reclaimed when their last cell is cleared.
+ *
+ * See also: world-simulation.ts, reactions.ts.
+ */
 export const CHUNK_SIZE = 16,
     CHUNK_VOLUME = CHUNK_SIZE ** 3;
 type Chunk = Uint8Array;
+/** Map signed voxel coordinates to their containing chunk coordinate. */
 const floorDiv = (v: number) => Math.floor(v / CHUNK_SIZE),
+    /** Convert a signed voxel coordinate to its local non-negative chunk offset. */
     mod = (v: number) => ((v % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+/** Build the stable string key used to index a chunk by its coordinates. */
 const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
 export class ChunkedVoxelWorld {
     private chunks = new Map<string, Chunk>();
+    /** Return the number of allocated chunks. */
     get chunkCount() {
         return this.chunks.size;
     }
+    /** Count non-empty voxels across all allocated chunks. */
     get occupiedCount() {
         let n = 0;
         for (const c of this.chunks.values()) for (const v of c) if (v) n++;
         return n;
     }
+    /** Read a voxel, returning air for an unallocated chunk or empty cell. */
     get(x: number, y: number, z: number): number {
         const c = this.chunks.get(key(floorDiv(x), floorDiv(y), floorDiv(z)));
         return c?.[mod(x) + CHUNK_SIZE * (mod(y) + CHUNK_SIZE * mod(z))] ?? 0;
     }
+    /** Write a material value and reclaim the chunk if it becomes empty. */
     set(x: number, y: number, z: number, value: number): void {
         if (!Number.isInteger(value) || value < 0 || value > 255)
             throw new Error("Voxel material must be an integer from 0 to 255.");
@@ -45,6 +64,7 @@ export class ChunkedVoxelWorld {
             if (!any) this.chunks.delete(k);
         }
     }
+    /** Iterate over occupied voxels as world-space coordinate and material tuples. */
     *entries(): IterableIterator<[number, number, number, number]> {
         for (const [k, c] of this.chunks) {
             const [cx, cy, cz] = k.split(",").map(Number);
@@ -57,17 +77,21 @@ export class ChunkedVoxelWorld {
                 }
         }
     }
+    /** Release every allocated chunk. */
     clear() {
         this.chunks.clear();
     }
+    /** Return an independent copy of the world's allocated chunks. */
     clone() {
         const w = new ChunkedVoxelWorld();
         for (const [k, c] of this.chunks) w.chunks.set(k, c.slice());
         return w;
     }
+    /** Serialize the world with its format version and chunk size. */
     toJSON() {
         return { version: 1, chunkSize: CHUNK_SIZE, voxels: Array.from(this.entries()) };
     }
+    /** Validate and restore a serialized chunked world. */
     static fromJSON(value: unknown) {
         const d = value as { version?: number; chunkSize?: number; voxels?: number[][] };
         if (d?.version !== 1 || d.chunkSize !== CHUNK_SIZE || !Array.isArray(d.voxels))

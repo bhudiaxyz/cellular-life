@@ -5,134 +5,24 @@
  *   Keeps the sky overhead populated wherever the player stands on the planet, and supplies the
  *   coverage texture the post pass uses to cast cloud shadows on ground and water.
  *
- * Operations
- *   - Each cloud is a cluster of 3-7 flat boxes merged into one geometry (cloudShape); three
- *     shapes are instanced, one draw each, at 70-110 units up on a disc of RADIUS 180 in the
- *     tangent plane above the player. Count comes from the tier.
- *   - Vertex shader: drift is added to each instance's disc position and torus-wrapped back
- *     onto the disc, with an alpha fade near the rim. Fragment: top-lit face ramp, two-octave
- *     noise "billows" and wispy rims, fogged toward the haze.
- *   - update(): the disc follows the player; the tangent frame (uE1/uE2/uUp) comes from a fixed
- *     reference vector so clouds do not spin when the player turns, only drift with the wind.
- *   - renderShadow(renderer): draws the same instances with a coverage-only fragment, max-blended
- *     into a SHADOW_RES (256) target from an orthographic camera 400 above the disc centre.
- *     Call once per frame after update(). The returned `shadow` holds live references (map,
- *     centre, e1, e2, up, radius, layerH = CLOUD_LAYER_H) that the post pass binds once.
- *   - setColors(lit, shade, opacity) tints by time of day.
- *   - With count <= 0 a no-op object is returned (shadow is null).
- *
  * Usage
- *   Created by src/main.ts: createClouds(scene, tier.clouds, seed). Each frame:
- *   clouds.update(dt, playerPos, windDir); clouds.setColors(...); clouds.renderShadow(renderer)
- *   (before the post pass). `CLOUD_LAYER_H` is exported for the shadow projection.
+ *   Optional retained-scene subsystem. The current automata app does not instantiate it.
+ *   Call createClouds(scene, count, seed), then update, setColors, and renderShadow each frame.
  *
- * Ported from voxel-planet (src/fx/clouds.ts) with a scale / lift option, puffs snapped to a
- * macro-voxel grid and the billow shading sampled per micro-voxel; Cellular Life doesn't use
- * the shadow coverage pass.
+ * Highlights
+ *   - The visible cloud pass and shadow-coverage pass use the same drifting instances.
  *
- * See also: birds.ts, render/view.ts.
+ * See also: cloud-shaders.ts, render/voxel.ts.
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CLOUD } from "../core/colors";
+import { CLOUD_FRAGMENT_SHADER, CLOUD_SHADOW_FRAGMENT_SHADER, CLOUD_VERTEX_SHADER } from "./cloud-shaders";
 
 const RADIUS = 180; // disc radius around the player (world units)
 const HEIGHT_MIN = 70,
     HEIGHT_MAX = 110;
 
-const VERT = /* glsl */ `
-  #include <common>
-  #include <fog_pars_vertex>
-  attribute vec3 aCloud;   // (x, y) on the disc, z = height
-  attribute vec2 aShape;   // (scale, yaw)
-  uniform vec3 uCentre, uE1, uE2, uUp;
-  uniform vec2 uDrift;     // accumulated wind drift on the disc
-  uniform float uRadius;
-  varying float vShade;
-  varying float vEdge;
-  varying vec3 vLocal;     // position inside this cloud (moves with it)
-  varying vec3 vSeed;      // per-cloud noise offset
-  varying vec3 vNormalL;   // box-face normal, cloud-local
-  void main() {
-    // Wrap the drifting position back onto the disc (a torus wrap of the square
-    // that contains it), then fade clouds out near the rim instead of popping.
-    vec2 xy = aCloud.xy + uDrift;
-    xy = mod(xy + uRadius, 2.0 * uRadius) - uRadius;
-    float rim = length(xy) / uRadius;
-    vEdge = 1.0 - smoothstep(0.78, 1.0, rim);
-    float c = cos(aShape.y), s = sin(aShape.y);
-    vec3 p = position * aShape.x;
-    // Texture coordinates ride along with the cloud; the per-instance yaw and
-    // scale offset them so no two clouds share a pattern.
-    vLocal = position; // before the per-cloud scale, so the micro grid meets the box edges
-    vSeed = vec3(aShape.y * 37.0, aShape.x * 11.0, aShape.y * 19.0);
-    vNormalL = normal;
-    p = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
-    vec3 world = uCentre + uE1 * (xy.x + p.x) + uE2 * (xy.y + p.z) + uUp * (aCloud.z + p.y);
-    // Top faces bright, sides mid, undersides shaded.
-    vShade = normal.y > 0.5 ? 1.0 : normal.y < -0.5 ? 0.74 : 0.88;
-    vec4 mv = viewMatrix * vec4(world, 1.0);
-    gl_Position = projectionMatrix * mv;
-    #ifdef USE_FOG
-      vFogDepth = -mv.z;
-    #endif
-  }
-`;
-
-const FRAG = /* glsl */ `
-  #include <common>
-  #include <fog_pars_fragment>
-  uniform vec3 uColor, uShadow;
-  uniform float uOpacity;
-  varying float vShade;
-  varying float vEdge;
-  uniform float uMicro, uScale;
-  varying vec3 vLocal;
-  varying vec3 vSeed;
-  varying vec3 vNormalL;
-
-  float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-  float n3(vec3 p) {
-    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
-               mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
-  }
-
-  void main() {
-    // Billows: soft lumps of light and shade across every face, two octaves of
-    // smooth noise so it reads as puffs, never as speckle.
-    // Cellular Life: shading is sampled per micro-voxel (uMicro), so every face reads as a grid of
-    // micro cubes; the half-normal nudge keeps the face plane itself off a cell boundary.
-    vec3 cell = floor(vLocal / uMicro - vNormalL * 0.5);
-    vec3 q = (cell + 0.5) * uMicro / uScale + vSeed;
-    float b = n3(q * 0.18) * 0.65 + n3(q * 0.47 + 7.3) * 0.35;
-    b *= 0.94 + 0.1 * h3(cell);
-    float billow = smoothstep(0.25, 0.8, b);
-    // Shade band per face, then billows lift and sink it; tops catch the sun.
-    float shade = vShade * mix(0.86, 1.08, billow);
-    shade += (vNormalL.y > 0.5 ? 0.06 : 0.0) * billow;
-    vec3 col = mix(uShadow, uColor, clamp(shade, 0.0, 1.15));
-    // Wispy rims: thin the alpha where the billow field is low, so the hard box
-    // silhouette frays softly instead of reading as a plastic slab.
-    float wisp = mix(0.72, 1.0, smoothstep(0.18, 0.55, b));
-    gl_FragColor = vec4(col, uOpacity * vEdge * wisp);
-    #include <fog_fragment>
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }
-`;
-
-/**
- * Cloud-shadow coverage: the same clouds seen straight down from above the
- * player, written as coverage (red) into a small target. The post pass casts
- * each ground/water pixel up along the sun to the cloud layer and samples this,
- * so shadows match the real clouds' shapes and drift with them.
- */
-const SHADOW_FRAG = /* glsl */ `
-  uniform float uOpacity;
-  varying float vEdge;
-  void main() { gl_FragColor = vec4(uOpacity * vEdge, 0.0, 0.0, 1.0); }
-`;
 /** Coverage map resolution, and the mean cloud-layer height the shadow pass projects to. */
 const SHADOW_RES = 256;
 export const CLOUD_LAYER_H = (HEIGHT_MIN + HEIGHT_MAX) / 2;
@@ -142,14 +32,16 @@ const CLOUD_MACRO = 2,
     CLOUD_SUB = 3;
 
 /**
- * A handful of flat boxes stacked into a puffy voxel cloud, centred near the origin. Tribal
- * Lands: sizes and offsets snap to the cloud macro-voxel grid.
+ * A handful of boxes stacked into a puffy voxel cloud, centred near the origin and aligned to the
+ * cloud macro-voxel grid.
  */
 function cloudShape(rnd: () => number, k: number) {
     const parts: THREE.BufferGeometry[] = [];
     const n = 3 + Math.floor(rnd() * 5);
     // Even macro counts: centred boxes then have their edges on the grid too.
+    /** Snap an extent to an even number of cloud macro voxels. */
     const snap = (v: number) => Math.max(2, Math.round(v / CLOUD_MACRO / 2) * 2) * CLOUD_MACRO * k;
+    /** Snap a coordinate to the cloud macro-voxel grid. */
     const at = (v: number) => Math.round(v / CLOUD_MACRO) * CLOUD_MACRO * k;
     for (let i = 0; i < n; i++) {
         const w = snap(6 + rnd() * 10),
@@ -168,6 +60,7 @@ function cloudShape(rnd: () => number, k: number) {
  * Cellular Life: `scale` shrinks the whole cloud field (disc, heights, puffs) to island size and
  * `lift` offsets the layer height, so the clouds can drift below the floating island.
  */
+/** Create the instanced cloud field and its optional shadow-coverage pass. */
 export function createClouds(scene: THREE.Scene, count: number, seed = 7, scale = 1, lift = 0) {
     if (count <= 0)
         return {
@@ -180,6 +73,7 @@ export function createClouds(scene: THREE.Scene, count: number, seed = 7, scale 
             dispose() {},
         };
     let s = seed >>> 0 || 1;
+    /** Advance the local seeded generator for repeatable cloud placement. */
     const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
 
     // Three shapes, instanced: enough variety that repeats don't read.
@@ -201,8 +95,8 @@ export function createClouds(scene: THREE.Scene, count: number, seed = 7, scale 
         },
     ]);
     const mat = new THREE.ShaderMaterial({
-        vertexShader: VERT,
-        fragmentShader: FRAG,
+        vertexShader: CLOUD_VERTEX_SHADER,
+        fragmentShader: CLOUD_FRAGMENT_SHADER,
         uniforms,
         fog: true,
         transparent: true,
@@ -212,8 +106,8 @@ export function createClouds(scene: THREE.Scene, count: number, seed = 7, scale 
     // Shadow coverage: same vertex shader, coverage-only fragment, max-blended so
     // overlapping boxes don't over-darken.
     const shadowMat = new THREE.ShaderMaterial({
-        vertexShader: VERT,
-        fragmentShader: SHADOW_FRAG,
+        vertexShader: CLOUD_VERTEX_SHADER,
+        fragmentShader: CLOUD_SHADOW_FRAGMENT_SHADER,
         uniforms,
         transparent: true,
         depthTest: false,
@@ -325,6 +219,7 @@ export function createClouds(scene: THREE.Scene, count: number, seed = 7, scale 
             uniforms.uShadow.value.copy(shade);
             uniforms.uOpacity.value = opacity;
         },
+        /** Remove cloud meshes and dispose their geometry, materials, and shadow target. */
         dispose() {
             scene.remove(group);
             for (const m of group.children as THREE.Mesh[]) m.geometry.dispose();

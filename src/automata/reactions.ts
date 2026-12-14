@@ -1,3 +1,17 @@
+/**
+ * Material reaction rules.
+ *
+ * Purpose
+ *   Define material identifiers and deterministic conversions for sparse voxel worlds.
+ *
+ * Usage
+ *   Called by world-simulation.ts; callers may provide a custom reaction table.
+ *
+ * Highlights
+ *   - Reactions are evaluated from the previous generation to avoid order-dependent cascades.
+ *
+ * See also: chunked-world.ts, world-simulation.ts, advanced-spatial.ts.
+ */
 import { ChunkedVoxelWorld } from "./chunked-world";
 export type Material = "air" | "life" | "sand" | "water" | "stone" | "algae" | "crystal" | "fire" | "ash";
 export const MATERIAL_ID: Record<Material, number> = {

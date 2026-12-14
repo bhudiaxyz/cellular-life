@@ -1,45 +1,21 @@
 /**
- * Tier — GPU classification into five quality tiers and the per-tier settings table.
+ * Legacy island-renderer GPU tiers and quality settings.
  *
  * Purpose
- *   Scales visual cost to the device, from current desktops down to phones and laptops seven or
- *   eight years old, so every one stays smooth. Based on mayhem-miner's tier module, with
- *   voxel-planet's fifth "very-low" tier and its world-detail knobs.
- *     high         desktop discrete GPU / Apple Silicon: DPR 2, 4x MSAA, bloom, soft shadows,
- *                  finest terrain (models SUB 2 on every tier above very-low), uncapped frame rate
- *     mobile-high  flagship phone / tablet, any WebGL2 iPad / iPhone: DPR 2 (≤ 3.7 MP), 2x MSAA,
- *                  bloom, soft shadows, terrain 4 per cell, 60 fps cap
- *     mid          modern integrated GPU, 2019-21 phones: DPR 1.5 (≤ 2.1 MP), 2x MSAA, bloom, hard
- *                  shadows redrawn every other frame, terrain 4 per cell, 60 fps
- *     low          older Intel UHD/HD, 2018-19 budget phones, software GL on desktop: DPR 1, no
- *                  MSAA / bloom / shadows, coarser terrain (2 per cell), 60 fps
- *     very-low     2016-18 phones (Adreno 5xx, older Mali, PowerVR), ≤ 4 cores or ≤ 2 GB: DPR 1
- *                  (≤ 0.9 MP), macro voxels only on models, half the undergrowth, few clouds,
- *                  no birds, 30 fps
- *
- * Operations
- *   - TIER_SETTINGS: one row per tier. Add a field to TierSettings and all five rows together.
- *   - classifyGpu(probe): pure mapping from {renderer string, mobile, cores, memGB} to a tier.
- *     Desktop rules as mayhem-miner / thrust-force; mobile rules after voxel-planet (Apple first,
- *     because Safari under-reports cores). scripts/check.ts asserts reference devices.
- *   - detectTier(quality): probes a throwaway WebGL2 context for UNMASKED_RENDERER_WEBGL ('none'
- *     without WebGL2); then `?tier=high|mobile-high|mid|low|very-low`, then Options' Graphics
- *     choice (as clucky-egg), else classifies the renderer.
- *   - frameStep(ms): a frame's elapsed milliseconds as seconds, capped at MAX_FRAME_S, so a stall
- *     (a hidden tab, a GC pause, a world build) never makes the world jump (main.ts and
- *     render/preview.ts loops).
- *   - Governor: steps quality down at runtime if frames stay slow (resolution, then bloom,
- *     then shadows), so a wrong guess on an old phone or tablet still ends up smooth. main.ts
- *     remembers how far it stepped per tier (QUALITY_KEY) and starts the next visit one step short.
+ *   Configure renderer cost by device class for the retained island game. The current automata
+ *   app uses its own renderer setup and does not depend on these runtime tiers.
  *
  * Usage
- *   main.ts: const tier = detectTier(); setVoxelDetail / setTerrainDetail (before anything is
- *   meshed); new View(el, TIER_SETTINGS[tier]).
+ *   render/tier.ts is used by the retained renderer; local_scores.ts imports Quality as a type.
  *
- * See also: render/view.ts, render/voxel.ts, render/terrain.ts, main.ts; CONTRIBUTING.md "8. Rendering".
+ * Highlights
+ *   - Device classification is deterministic for the same probe values.
+ *   - Performance timing and quality-governor implementation live in performance.ts.
+ *
+ * See also: performance.ts, voxel.ts, ../automata/renderer.ts, ../store/local_scores.ts.
  */
-import { clamp } from "../core/math";
 import { isMobileBrowser } from "../player/device";
+export { Governor, MAX_FRAME_S, frameStep } from "./performance";
 
 export type Tier = "high" | "mobile-high" | "mid" | "low" | "very-low";
 
@@ -194,6 +170,7 @@ export interface GpuProbe {
     memGB?: number;
 }
 
+/** Classify device probe facts into one of the retained renderer's quality tiers. */
 export function classifyGpu(p: GpuProbe): Tier {
     const r = p.renderer.toLowerCase();
     const weakMem = p.memGB !== undefined && p.memGB <= 2;
@@ -265,52 +242,4 @@ export function detectTier(quality: Quality = "auto"): Tier | "none" {
         cores: navigator.hardwareConcurrency || 4,
         memGB: (navigator as { deviceMemory?: number }).deviceMemory,
     });
-}
-
-/** The longest step a frame loop takes, in seconds. */
-export const MAX_FRAME_S = 0.05;
-export const frameStep = (ms: number) => clamp(ms / 1000, 0, MAX_FRAME_S);
-
-/**
- * Governor: a safety net under the tier guess. Fed the time between rendered frames, it asks
- * for one step down (onStep) when the average stays slower than SLOW_MS for WINDOW_S, then
- * waits a fresh window before judging again. Steps never go back up, so quality can't
- * oscillate. SLOW_MS sits below iOS Low Power Mode's 30 fps cap, which must not count as slow;
- * on the very-low tier (capped at 30 fps itself) the bar is SLOW_MS_30.
- * Frames over 250 ms are clamped to 250, so one stall can't trigger a step on its own.
- * reset() after a pause, a hidden tab or a world build (shader and texture uploads hitch).
- */
-export class Governor {
-    static SLOW_MS = 38;
-    static SLOW_MS_30 = 48;
-    static WINDOW_S = 3;
-    private sum = 0;
-    private n = 0;
-    private elapsed = 0;
-    private slowMs: number;
-
-    private onStep: () => boolean;
-
-    constructor(onStep: () => boolean, maxFps = 60) {
-        this.onStep = onStep;
-        this.slowMs = maxFps && maxFps <= 30 ? Governor.SLOW_MS_30 : Governor.SLOW_MS;
-    }
-
-    frame(ms: number) {
-        if (ms <= 0) return;
-        // Clamp, don't drop, long frames: one stall (GC, a world build) barely moves the average,
-        // but a device that is simply very slow (several hundred ms a frame) must still count.
-        ms = Math.min(ms, 250);
-        this.sum += ms;
-        this.n++;
-        this.elapsed += ms / 1000;
-        if (this.elapsed < Governor.WINDOW_S) return;
-        const slow = this.sum / this.n > this.slowMs;
-        this.reset();
-        if (slow && !this.onStep()) this.frame = () => {}; // nothing left to shed
-    }
-
-    reset() {
-        this.sum = this.n = this.elapsed = 0;
-    }
 }

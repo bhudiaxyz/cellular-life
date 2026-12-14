@@ -1,31 +1,19 @@
 /**
- * Effects — pooled micro-voxel particles: digging, rubble, dust, smoke, lava, spray, bubbles,
- * blessings and sparks.
+ * Effects — pooled micro-voxel particles for the retained island game.
  *
  * Purpose
  *   Short-lived particles that cost a single draw call however many are alive. Each particle is
  *   one loose micro voxel (CHIP), tumbling as it flies, so even the dust keeps to the world's
- *   macro / micro voxel look. The pool follows mayhem-miner's spark pool.
- *
- * Operations
- *   - new Effects(scene, max): allocates the pool: one InstancedMesh of unit cubes. max is the
- *     tier's particle budget; every spray's count scales with it (render/tier.ts particles).
- *   - light: daylight on the unlit chips (render/daylight.ts).
- *   - burst(p, colours, spray, n?): chips at a world point, each a colour picked from `colours`.
- *     A Spray describes the motion (speed, upward share, gravity, drag, spawn radius, life, size)
- *     and the look: glowing sparks dim and bloom as they die, dust / rubble / water keep their
- *     colour and shrink away. A full pool overwrites random slots.
- *   - stream(p, colours, spray, perSecond, seconds): an emitter that keeps bursting (an eruption,
- *     a quake's dust, a blessing's motes); at most MAX_STREAMS at once, the oldest replaced.
- *   - update(dt): runs the streams, integrates, compacts live chips to the front so the instance
- *     count is exactly the live set.
- *   - busy: chips or streams still alive; clear(): drops every chip and stream (world change).
+ *   macro / micro voxel look.
  *
  * Highlights
  *   - No allocation per frame (streams and sprays allocate only when an event starts them).
  *   - Spark colours are HDR (above 1), so they cross the bloom threshold; dust is not.
  *
- * See also: render/view.ts (owner, the FX presets), main.ts (event → effect).
+ * Usage
+ *   Standalone retained-game effect pool; the current automata app does not create it.
+ *
+ * See also: core/math.ts.
  */
 import * as THREE from "three";
 import { clamp } from "../core/math";
@@ -99,6 +87,7 @@ export class Effects {
     private s = new THREE.Vector3();
     private c = new THREE.Color();
 
+    /** Allocate the fixed particle pool and attach its instanced mesh to the scene. */
     constructor(scene: THREE.Scene, max: number) {
         this.max = max;
         this.k = DENSITY * clamp(max / BUDGET_REF, 0.25, 1.5);
@@ -123,6 +112,7 @@ export class Effects {
         scene.add(this.mesh);
     }
 
+    /** Emit a one-shot spray of particles at a world-space point. */
     burst(p: THREE.Vector3, colours: THREE.Color | THREE.Color[], sp: Spray, n = sp.n) {
         const cs = Array.isArray(colours) ? colours : [colours];
         const count = Math.floor(n * this.k + Math.random());
@@ -151,6 +141,7 @@ export class Effects {
         }
     }
 
+    /** Start a bounded-duration emitter that repeatedly produces sprays. */
     stream(p: THREE.Vector3, colours: THREE.Color | THREE.Color[], spray: Spray, perSecond: number, seconds: number) {
         if (this.streams.length >= MAX_STREAMS) this.streams.shift();
         this.streams.push({
@@ -163,6 +154,7 @@ export class Effects {
         });
     }
 
+    /** Advance emitters and particles, compact live chips, and update the instance mesh. */
     update(dt: number) {
         for (let s = this.streams.length - 1; s >= 0; s--) {
             const st = this.streams[s];
@@ -217,6 +209,7 @@ export class Effects {
         return this.n > 0 || this.streams.length > 0;
     }
 
+    /** Remove all live particles and active streams from the pool. */
     clear() {
         this.n = 0;
         this.mesh.count = 0;

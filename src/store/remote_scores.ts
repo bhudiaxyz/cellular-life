@@ -6,16 +6,6 @@
  *   file drops into any of the games: each game has its own schema (db/high_scores.sql) on the
  *   same project, and passes that schema's name here.
  *
- * Operations
- *   - scoreboard(schema, limit = 10): the board for one game; `limit` is how many rows it shows.
- *   - board.enabled: false unless VITE_SUPABASE_URL (an http(s) URL) and VITE_SUPABASE_ANON_KEY
- *     are both filled in (local dev, forks); then top() gives [] and submit() does nothing, with
- *     no request made, so the game plays on offline.
- *   - board.top(): the best `limit` rows, highest first, ties to whoever got there first.
- *   - board.qualifies(score, rows): whether a score makes the board `rows` came from.
- *   - board.submit(username, score, level?): adds a row (the server stamps played_at). `level` is
- *     the game's own text for how far the player got ("Wave 7"), stored as level_reached.
- *
  * Highlights
  *   - The key goes in `apikey` only: Supabase then uses the anon role, and newer publishable keys
  *     (sb_publishable_…) aren't JWTs, so an `Authorization: Bearer` header with one is refused.
@@ -24,8 +14,10 @@
  *   - The anon key is public (it is in the built JavaScript); db/high_scores.sql lets it read
  *     and insert only. Requests fail with an Error after 8 s; callers decide what to show.
  *
- * See also: db/high_scores.sql; main.ts (game over, High scores sheet); the family-tree
- *   project's src/data/source.ts (same REST conventions).
+ * Usage
+ *   Standalone REST helper for the retained game's Hall of Fame; the current automata app has no caller.
+ *
+ * See also: db/high_scores.sql, local_scores.ts.
  */
 export interface ScoreRow {
     username: string;
@@ -55,11 +47,13 @@ function endpointFor(url: string, key: string) {
     }
 }
 
+/** Create the online scoreboard client for one exposed database schema. */
 export function scoreboard(schema: string, limit = 10) {
     // `?.` so the file also loads outside Vite (Node checks), where import.meta.env is undefined.
     const key = String(import.meta.env?.VITE_SUPABASE_ANON_KEY ?? "").trim();
     const endpoint = endpointFor(String(import.meta.env?.VITE_SUPABASE_URL ?? "").trim(), key);
 
+    /** Send an authenticated schema-scoped request and throw on HTTP failure. */
     async function call(query: string, init: RequestInit = {}) {
         const res = await fetch(endpoint + query, {
             ...init,
@@ -74,6 +68,7 @@ export function scoreboard(schema: string, limit = 10) {
         enabled: !!endpoint,
         limit,
 
+        /** Fetch the highest-scoring rows, or return an empty list when offline. */
         async top(): Promise<ScoreRow[]> {
             if (!endpoint) return [];
             const res = await call(
@@ -82,9 +77,11 @@ export function scoreboard(schema: string, limit = 10) {
             return res.json();
         },
 
+        /** Check whether a positive score would enter the current table. */
         qualifies: (score: number, rows: ScoreRow[]) =>
             score > 0 && (rows.length < limit || score > rows[rows.length - 1].score),
 
+        /** Submit a sanitized score row when the endpoint and username are available. */
         async submit(username: string, score: number, level?: string) {
             const name = username.trim().slice(0, NAME_MAX);
             if (!endpoint || !name) return;
