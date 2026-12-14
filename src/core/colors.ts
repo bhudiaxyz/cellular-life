@@ -15,6 +15,7 @@
  *     roofs and blades the era palettes match (THATCH, THATCH_LO, SLATE, SLATE_LO, BLADE), and
  *     colours the biome palettes share with models (FLINT, GREYSTONE, OCHRE, LOAM, WHITE); CLAY
  *     (dust and earthworks), CLOUD (cloud white, the sky and its clouds).
+ *   - CELL, CELL_NEXT: the living cells of the splash automaton, generation by generation.
  *
  * Highlights
  *   - A colour only one file uses stays private to it, named; move it here when a second needs it.
@@ -77,3 +78,7 @@ export const WHITE = 0xffffff,
     LOAM = 0x8a5a30,
     CLAY = 0xc8a070,
     CLOUD = 0xfbf4ec;
+
+/** Living cells (splash emblem, app icon): the cells of one generation and the next. */
+export const CELL = 0x5ee0b0,
+    CELL_NEXT = 0x6ec6ff;

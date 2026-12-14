@@ -60,6 +60,7 @@ import {
     cellAt,
     type World,
 } from "../src/core/world.ts";
+import { LIFE_N, lifeStep, PULSAR } from "../src/core/life.ts";
 import { rng } from "../src/core/math.ts";
 import { PERSONAS, personaFor } from "../src/core/rival.ts";
 import { addLocalScore, LOCAL_MAX, localQualifies, save } from "../src/store/local_scores.ts";
@@ -842,6 +843,16 @@ ok(
             TIER_SETTINGS["very-low"].extras === 0 &&
             TIER_SETTINGS.low.extras === 0,
         "tiers: extras never rise down the tiers, and the oldest devices have none"
+    );
+}
+
+// The splash emblem's 3D Life oscillator: a distinct second generation, then back to the seed.
+{
+    const next = lifeStep(PULSAR, LIFE_N);
+    const same = (a: Uint8Array, b: Uint8Array) => a.every((v, i) => v === b[i]);
+    ok(
+        PULSAR.reduce((a, b) => a + b, 0) === 24 && !same(next, PULSAR) && same(lifeStep(next, LIFE_N), PULSAR),
+        "life: the emblem's pulsar oscillates with period 2"
     );
 }
 

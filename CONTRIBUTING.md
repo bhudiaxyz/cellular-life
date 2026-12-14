@@ -481,7 +481,7 @@ small, few and dim, so they accent the land rather than cover it.
   sky. The panels holding icons (toolbar, view controls) are see-through glass (`--glass`) round
   solid, borderless keys; every button (toolbar, view, main menu, dialogs, world cards, coach)
   shares the key look (`--key`, `--key-on`, `--key-shadow`, `--key-glow`), so the game has one
-  palette. Outfit (a clean geometric sans; weights 600 and 800 load: titles 800, headings 600)
+  palette. Sora (a clean geometric sans; weights 600 and 800 load: titles 800, headings 600)
   for titles and headings (`--display`, `--head`); Inter for everything else (`--text`: built for
   screens, clear at small sizes on every device; no text below 11 px; weights 400 and 600 load),
   HUD labels in small sans capitals and numbers with even-width digits (`tabular-nums`). Bars are slim and rounded: the
@@ -494,12 +494,13 @@ small, few and dim, so they accent the land rather than cover it.
   island. An unaffordable power's icon turns grey and a ring round its key fills towards the
   cost (`--p`, in `RING_STEPS` steps so the toolbar isn't rewritten every frame); costs are mana
   badges on the keys' corners, and key hints show only while the pointer is over the toolbar.
-- **Splash emblem:** an isometric voxel island built by `drawEmblem()` in `ui/emblem.ts`, first thing
-  at load, before the boot steps. Each cube face is `TILES` × `TILES` micro tiles, each its own
-  shade (`voxelHash`), as in the game. CSS drops
-  the cubes in tier by tier, then the island floats, the sun turns, the beam pulses and the banner
-  waves. The app icon (`public/icons/icon.svg`) is the same island; `python scripts/icons.py`
-  renders the PNGs.
+- **Splash emblem:** a 3D cellular automaton drawn by `drawEmblem()` in `ui/emblem.ts`, first thing
+  at load, before the boot steps. A `LIFE_N`³ lattice runs `PULSAR`, a period-2 oscillator under
+  Bays' 3D Life rule B5/S45 (`core/life.ts`, asserted in `scripts/check.ts`); both generations are
+  voxel cubes over a floor of voxel tiles, each face `TILES` × `TILES` micro tiles with their own
+  shade (`voxelHash`), as in the game. CSS drops the seed in layer by layer, then the generations
+  take turns, each leaving a faint ghost. The app icon (`public/icons/icon.svg`) is the seed
+  generation; `python scripts/icons.py` renders the PNGs.
 
 ## 10. Characters and buildings
 

@@ -8,7 +8,7 @@
  * Theme: an illuminated "book of worlds", modernised: frosted parchment panels with dark ink, a thin
  * gold line and rounded corners over a dawn sky; the icon panels are see-through glass round solid,
  * borderless keys (toolbar, view controls, menu and dialog buttons share --key). Titles and
- * headings in Outfit (a clean geometric sans), everything else in Inter (built for screens, clear at
+ * headings in Sora (a clean geometric sans), everything else in Inter (built for screens, clear at
  * small sizes on every device), numbers with even-width digits. Slim rounded bars,
  * messages as toasts, events as cards. The canvas fills the screen; the HUD floats over it.
  */
@@ -30,10 +30,10 @@
     --mana-fill: linear-gradient(90deg, #4aa8ff, #9fe0ff);
     --mana-glow: 0 0 8px #6ec6ff88;
     --light: #fff6e0;
-    /* Titles and headings: Outfit, a clean geometric sans (weights 600 and 800 load: titles 800,
+    /* Titles and headings: Sora, a clean geometric sans (weights 600 and 800 load: titles 800,
        headings 600, so browsers never fake a bold). */
-    --display: "Outfit", system-ui, sans-serif;
-    --head: "Outfit", system-ui, sans-serif;
+    --display: "Sora", system-ui, sans-serif;
+    --head: "Sora", system-ui, sans-serif;
     /* Game text: Inter, built for screens, clear at small sizes (weights 400 and 600 load). */
     --text: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     --safe-b: env(safe-area-inset-bottom, 0px);
@@ -699,7 +699,7 @@ kbd {
     inset: 0;
     display: grid;
     place-items: center;
-    background: linear-gradient(var(--sky), var(--sky2) 60%, var(--dawn));
+    background: radial-gradient(ellipse at 50% 38%, #12404a, var(--sky) 70%);
     transition: background 0.8s ease;
     overflow-y: auto;
 }
@@ -718,26 +718,29 @@ body.playing #boot {
 #boot.ready .ls-bg {
     opacity: 0.25;
 }
+/* The backdrop: a drifting lattice of cells above, a grid floor running into the distance below. */
 .ls-rays {
     position: absolute;
-    left: 50%;
-    top: 38%;
-    width: 220vmax;
-    height: 220vmax;
-    margin: -110vmax 0 0 -110vmax;
-    background: repeating-conic-gradient(from 0deg, #ffd25a14 0 6deg, transparent 6deg 15deg);
-    animation: ls-spin 90s linear infinite;
+    inset: -40px;
+    background: radial-gradient(circle, #5ee0b026 1.5px, transparent 2px) 0 0 / 40px 40px;
+    -webkit-mask: radial-gradient(ellipse at 50% 38%, #000, transparent 75%);
+    mask: radial-gradient(ellipse at 50% 38%, #000, transparent 75%);
+    animation: ls-drift 30s linear infinite;
 }
 .ls-clouds {
     position: absolute;
-    inset: auto 0 0 0;
-    height: 30%;
+    left: -50%;
+    right: -50%;
+    bottom: 0;
+    height: 45%;
     background:
-        linear-gradient(transparent, #fff3 70%),
-        repeating-linear-gradient(90deg, #fff4 0 40px, #fff2 40px 72px, transparent 72px 120px);
-    -webkit-mask: linear-gradient(transparent, #000 60%);
-    mask: linear-gradient(transparent, #000 60%);
-    animation: ls-drift 30s linear infinite;
+        linear-gradient(90deg, #5ee0b033 1px, transparent 1px) 0 0 / 48px 48px,
+        linear-gradient(#5ee0b033 1px, transparent 1px) 0 0 / 48px 48px;
+    transform: perspective(300px) rotateX(60deg);
+    transform-origin: bottom;
+    -webkit-mask: linear-gradient(transparent, #000 70%);
+    mask: linear-gradient(transparent, #000 70%);
+    animation: ls-roll 4s linear infinite;
 }
 .ls-frame {
     position: relative;
@@ -756,49 +759,40 @@ body.playing #boot {
     height: 100%;
     overflow: visible;
 }
-/* The voxel emblem: cubes drop into place tier by tier, the island then floats, the sun turns,
-   the beam of light pulses on the summit and the banner waves. */
-.ls-emblem .c,
-.ls-emblem .w,
-.ls-emblem .flag {
+/* The automaton: the seed's cells drop into place layer by layer, then the two generations take
+   turns (generation b is born as a dies, each leaving a faint ghost) and the lattice floats. */
+.ls-emblem .c {
     animation: ls-drop 0.55s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
 }
-.ls-emblem .w {
-    animation:
-        ls-drop 0.55s cubic-bezier(0.3, 1.4, 0.5, 1) backwards,
-        ls-shimmer 2.4s ease-in-out infinite alternate;
+.ls-emblem .b .c {
+    animation: none;
 }
-.ls-emblem .isle {
+.ls-emblem .a {
+    animation: ls-gen-a 2.4s ease-in-out 1.8s infinite;
+}
+.ls-emblem .b {
+    opacity: 0.06;
+    animation: ls-gen-b 2.4s ease-in-out 1.8s infinite;
+}
+.ls-emblem .floor {
+    opacity: 0.7;
+}
+.ls-emblem svg {
     animation: ls-float 4s ease-in-out 2.2s infinite;
-}
-.ls-emblem .rays {
-    transform-origin: 90px 22px;
-    animation: ls-spin 16s linear infinite;
-}
-.ls-emblem .sun {
-    animation: ls-glow 3s ease-in-out infinite alternate;
-}
-.ls-emblem .beam {
-    opacity: 0;
-    animation: ls-beam 3.2s ease-in-out 1.8s infinite;
-}
-.ls-emblem .cloth {
-    transform-box: fill-box;
-    transform-origin: left center;
-    animation: ls-wave 0.9s steps(3) infinite alternate;
+    filter: drop-shadow(0 0 10px #5ee0b055);
 }
 .ls-title {
     font: 800 clamp(34px, 8vmin, 72px) / 1.05 var(--display);
     margin: 6px 0 4px;
-    color: var(--gold-hi);
+    color: #c8ffe8;
     /* Browsers add letter-spacing after the last letter too: an indent of the same amount on each
        line keeps the words optically centred. */
     letter-spacing: 0.04em;
     text-indent: 0.04em;
     text-shadow:
-        0 3px 0 #8a5a14,
-        0 5px 0 #4a2a08,
-        0 0 30px #ffb34a80;
+        0 3px 0 #1f7a5a,
+        0 5px 0 #0a3a2a,
+        0 0 30px #5ee0b080;
 }
 .ls-title span {
     display: block;
@@ -814,7 +808,7 @@ body.playing #boot {
     width: min(360px, 64vw);
     height: 1px;
     margin: 14px auto 12px;
-    background: linear-gradient(90deg, transparent, var(--gold) 20% 80%, transparent);
+    background: linear-gradient(90deg, transparent, #5ee0b0 20% 80%, transparent);
 }
 .ls-sub {
     font: 600 15px var(--text);
@@ -1052,41 +1046,38 @@ body.playing #boot {
         transform: translateY(-5px);
     }
 }
-@keyframes ls-spin {
-    to {
-        transform: rotate(360deg);
-    }
-}
-@keyframes ls-glow {
-    to {
-        filter: drop-shadow(0 0 8px #ffd25a);
-    }
-}
-@keyframes ls-beam {
+@keyframes ls-gen-a {
     0%,
-    100% {
-        opacity: 0;
-    }
     40%,
-    60% {
-        opacity: 0.55;
+    100% {
+        opacity: 1;
+    }
+    50%,
+    90% {
+        opacity: 0.06;
     }
 }
-@keyframes ls-shimmer {
-    to {
-        filter: brightness(1.25);
+@keyframes ls-gen-b {
+    0%,
+    40%,
+    100% {
+        opacity: 0.06;
+    }
+    50%,
+    90% {
+        opacity: 1;
     }
 }
-@keyframes ls-wave {
+@keyframes ls-roll {
     to {
-        transform: scaleX(0.75) skewY(8deg);
+        background-position:
+            0 48px,
+            0 48px;
     }
 }
 @keyframes ls-drift {
     to {
-        background-position:
-            0 0,
-            480px 0;
+        background-position: 40px 40px;
     }
 }
 @keyframes ls-pulse {
@@ -1439,11 +1430,8 @@ body:has(#intro.show) #h-msg {
     .ls-clouds,
     .ls-tip,
     .ls-emblem *,
-    .ls-emblem .isle {
+    .ls-emblem svg {
         animation: none !important;
-    }
-    .ls-emblem .beam {
-        opacity: 0.4;
     }
     #intro {
         transition: none;

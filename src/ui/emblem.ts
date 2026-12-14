@@ -1,97 +1,104 @@
 /**
- * Emblem — the splash screen's isometric voxel island, drawn as SVG.
+ * Emblem — the splash screen's 3D cellular automaton, drawn as isometric voxel SVG.
  *
  * Purpose
- *   The title art: a 5 × 5 island built cube by cube, each face split into micro tiles with their
- *   own shade, under a turning sun (styles.css animates the cubes dropping in).
+ *   The title art: Life in three dimensions. A LIFE_N³ lattice runs the oscillator from
+ *   core/life.ts, and both of its generations are drawn as cubes, each face split into micro tiles
+ *   with their own shade; styles.css drops the seed in, then alternates the generations.
  *
  * Operations
  *   - drawEmblem(host): fills host (main.ts: .ls-emblem) with the SVG.
  *
- * See also: main.ts (boot), styles.css (.ls-emblem animations).
+ * Highlights
+ *   - The generations come from lifeStep, not a drawing: change the rule or the seed and the
+ *     emblem follows. Every cell of both is painted in one back-to-front order (class a or b), so
+ *     the cubes overlap correctly whichever generation is alive.
+ *
+ * See also: core/life.ts, main.ts (boot), styles.css (.ls-emblem animations).
  */
-import { BIOME_PALETTES, cssHex, shadeHex } from "../core/palette";
+import { CELL, CELL_NEXT } from "../core/colors";
+import { LIFE_N, lifeStep, PULSAR } from "../core/life";
+import { cssHex, shadeHex } from "../core/palette";
+import { voxelHash } from "../render/voxel";
 
 /** The cubes' side faces as shares of the top's colour: the lit left, the shaded right. */
 const SIDE_LIT = 0.76,
-    SIDE_SHADE = 0.6;
-import { voxelHash } from "../render/voxel";
+    SIDE_SHADE = 0.56;
+/** The floor tiles' checker, as shares of the cell colour. */
+const FLOOR_HI = 0.3,
+    FLOOR_LO = 0.22;
+/** A live cell's cube edge as a share of the lattice pitch: the gaps show it's a lattice of cells. */
+const FILL = 0.8;
+/** Micro voxels per cube edge: each face is TILES × TILES micro tiles, each its own shade, as in the game. */
+const TILES = 3;
+/** Cube half-width, half-height of a top face, and side depth (SVG units); the lattice's origin. */
+const W = 14,
+    S = W / 2,
+    D = 13,
+    OX = 90,
+    OY = 70;
 
-/**
- * The splash emblem: an isometric voxel island built cube by cube (styles.css animates each one
- * dropping into place, then the island floats under a turning sun). Drawn first thing, so it
- * plays while the boot steps build the world.
- */
+type P = [number, number];
+const pt = (v: number) => +v.toFixed(2);
+const quad = (o: P, a: P, b: P) =>
+    `M${pt(o[0])} ${pt(o[1])}l${pt(a[0])} ${pt(a[1])}l${pt(b[0])} ${pt(b[1])}l${pt(-a[0])} ${pt(-a[1])}z`;
+
+// One face: its base colour, then the micro tiles over it, spanned by edges e1, e2 from corner o.
+function face(c: number, o: P, e1: P, e2: P, seed: number) {
+    const a: P = [e1[0] / TILES, e1[1] / TILES],
+        b: P = [e2[0] / TILES, e2[1] / TILES];
+    let f = `<path fill="${cssHex(c)}" d="${quad(o, e1, e2)}"/>`;
+    for (let i = 0; i < TILES; i++)
+        for (let j = 0; j < TILES; j++) {
+            const k = 0.88 + 0.22 * voxelHash(seed, i, j);
+            f += `<path fill="${cssHex(shadeHex(c, k))}" d="${quad([o[0] + i * a[0] + j * b[0], o[1] + i * a[1] + j * b[1]], a, b)}"/>`;
+        }
+    return f;
+}
+
+/** Fills host with the emblem: the lattice floor, then both generations of the oscillator. */
 export function drawEmblem(host: HTMLElement) {
-    // Heights of the 5 × 5 island (0 = sea), and each tier's top / left / right face colours.
-    const H = [
-        [0, 1, 1, 1, 0],
-        [1, 2, 2, 1, 1],
-        [1, 2, 3, 2, 1],
-        [1, 1, 2, 2, 1],
-        [0, 1, 1, 1, 0],
-    ];
-    // The meadow land's own colours (core/palette.ts), lit from the upper left like the game's cubes.
-    const m = BIOME_PALETTES.meadow;
-    const TOP = [m.sea, m.sand, m.low, m.rock],
-        LEFT = TOP.map((c) => shadeHex(c, SIDE_LIT)),
-        RIGHT = TOP.map((c) => shadeHex(c, SIDE_SHADE));
-    /** Micro voxels per cube edge: each face is TILES × TILES micro tiles, each its own shade, as in the game. */
-    const TILES = 3;
-    // One face: its base colour, then the micro tiles over it, spanned by edges e1, e2 from corner o.
-    const face = (c: number, o: [number, number], e1: [number, number], e2: [number, number], seed: number) => {
-        const [ax, ay] = [e1[0] / TILES, e1[1] / TILES],
-            [bx, by] = [e2[0] / TILES, e2[1] / TILES];
-        let f = `<path fill="${cssHex(c)}" d="M${o[0]} ${o[1]}l${e1[0]} ${e1[1]}l${e2[0]} ${e2[1]}l${-e1[0]} ${-e1[1]}z"/>`;
-        for (let i = 0; i < TILES; i++)
-            for (let j = 0; j < TILES; j++) {
-                const k = 0.9 + 0.18 * voxelHash(seed, i, j);
-                const x = +(o[0] + i * ax + j * bx).toFixed(2),
-                    y = +(o[1] + i * ay + j * by).toFixed(2);
-                f += `<path fill="${cssHex(shadeHex(c, k))}" d="M${x} ${y}l${+ax.toFixed(2)} ${+ay.toFixed(2)}l${+bx.toFixed(2)} ${+by.toFixed(2)}l${+(-ax).toFixed(2)} ${+(-ay).toFixed(2)}z"/>`;
-            }
-        return f;
-    };
-    // Cube half-width, half-height of a top face, and side depth (SVG units); the island's origin.
-    const W = 14,
-        S = W / 2,
-        D = 12,
-        OX = 90,
-        OY = 104;
+    const gens = [PULSAR, lifeStep(PULSAR, LIFE_N)];
+    // Screen position of lattice point (x, y) at height z (z = 0 is the floor).
+    const at = (x: number, y: number, z: number): P => [OX + (x - y) * W, OY + (x + y) * S - z * D];
+    // The floor: the lattice's LIFE_N × LIFE_N cells as dim micro-tiled tiles in a checker.
+    let floor = "";
+    for (let gy = 0; gy < LIFE_N; gy++)
+        for (let gx = 0; gx < LIFE_N; gx++) {
+            const [x, y] = at(gx, gy, 0);
+            floor += face(
+                shadeHex(CELL, (gx + gy) % 2 ? FLOOR_LO : FLOOR_HI),
+                [x, y - S],
+                [W, S],
+                [-W, S],
+                gx * 13 + gy * 71
+            );
+        }
     const cubes: [number, number, number, number][] = [];
-    for (let gy = 0; gy < 5; gy++)
-        for (let gx = 0; gx < 5; gx++) for (let gz = 0; gz <= H[gy][gx]; gz++) cubes.push([gx, gy, gz, H[gy][gx]]);
+    gens.forEach((g, n) =>
+        g.forEach((v, i) => {
+            if (v) cubes.push([i % LIFE_N, Math.floor(i / LIFE_N) % LIFE_N, Math.floor(i / LIFE_N ** 2), n]);
+        })
+    );
     // Back to front, bottom to top, so nearer cubes paint over farther ones.
     cubes.sort((a, b) => a[0] + a[1] - (b[0] + b[1]) || a[2] - b[2]);
-    let out = "";
-    for (const [gx, gy, gz, h] of cubes) {
-        const x = OX + (gx - gy) * W,
-            y = OY + (gx + gy) * S - gz * D;
-        // Sea at the bottom; the summit stone; sand on the shore tier; grass between.
-        const k = gz === 0 ? 0 : gz === h ? (h >= 3 ? 3 : h === 1 ? 1 : 2) : gz >= 2 ? 3 : 1;
-        const delay = (gx + gy) * 0.07 + gz * 0.22;
-        out +=
-            `<g class="${gz === 0 ? "w" : "c"}" style="animation-delay:${delay.toFixed(2)}s">` +
-            face(TOP[k], [x, y - S], [W, S], [-W, S], gx * 97 + gy * 31 + gz * 7) +
-            face(LEFT[k], [x - W, y], [W, S], [0, D], gx * 89 + gy * 37 + gz * 11 + 1) +
-            face(RIGHT[k], [x + W, y], [-W, S], [0, D], gx * 83 + gy * 41 + gz * 13 + 2) +
-            "</g>";
+    let cells = "";
+    for (const [gx, gy, gz, n] of cubes) {
+        // Cell (gx, gy, gz) is centred at height gz - ½ above the floor (the seed's lowest layer is 1).
+        const [x, y] = at(gx, gy, gz - 0.5 + FILL / 2),
+            [w, s, d] = [W * FILL, S * FILL, D * FILL],
+            top = n ? CELL_NEXT : CELL,
+            seed = gx * 97 + gy * 31 + gz * 7 + n * 5;
+        const delay = (gx + gy) * 0.05 + gz * 0.18;
+        cells +=
+            `<g class="${n ? "b" : "a"}"><g class="c" style="animation-delay:${delay.toFixed(2)}s">` +
+            face(top, [x, y - s], [w, s], [-w, s], seed) +
+            face(shadeHex(top, SIDE_LIT), [x - w, y], [w, s], [0, d], seed + 1) +
+            face(shadeHex(top, SIDE_SHADE), [x + w, y], [-w, s], [0, d], seed + 2) +
+            "</g></g>";
     }
-    // Summit: the totem pole and the tribe's banner, then the beam of light from the sun.
-    const tx = OX,
-        ty = OY + 4 * S - 3 * D - S;
-    out +=
-        `<g class="flag" style="animation-delay:1.5s"><rect x="${tx - 1.5}" y="${ty - 26}" width="3" height="26" fill="#7a4e2a"/>` +
-        `<rect class="cloth" x="${tx + 1.5}" y="${ty - 26}" width="13" height="8" fill="#2a66d8"/>` +
-        `<rect x="${tx + 1.5}" y="${ty - 22}" width="13" height="2" fill="#f4c430"/></g>`;
-    const rays = Array.from(
-        { length: 12 },
-        (_, i) => `<rect x="88" y="-2" width="4" height="12" fill="#ffd25a" transform="rotate(${i * 30} 90 22)"/>`
-    ).join("");
-    const sun =
-        `<g class="sun"><g class="rays">${rays}</g>` +
-        `<rect x="78" y="10" width="24" height="24" fill="#ffd25a"/><rect x="82" y="6" width="16" height="32" fill="#ffd25a"/>` +
-        `<rect x="74" y="14" width="32" height="16" fill="#ffd25a"/><rect x="82" y="14" width="8" height="8" fill="#fff2b0"/></g>` +
-        `<path class="beam" d="M84 34h12l8 ${ty - 60}h-28z" fill="#fff2b0"/>`;
-    host.innerHTML = `<svg viewBox="0 0 180 190" shape-rendering="crispEdges">${sun}<g class="isle">${out}</g></svg>`;
+    host.innerHTML =
+        `<svg viewBox="0 0 180 190" shape-rendering="crispEdges">` +
+        `<g class="floor">${floor}</g>` +
+        `<g class="cells">${cells}</g></svg>`;
 }
