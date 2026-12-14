@@ -9,7 +9,7 @@ A browser-based interactive 3D cellular automata: seed the voxels, define the ru
 
 ```sh
 npm install
-npm run dev      # http://localhost:5221/cellular-life/
+npm run dev      # http://localhost:5421/cellular-life/
 npm run build    # production build in dist/
 ```
 
