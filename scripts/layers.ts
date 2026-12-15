@@ -2,7 +2,7 @@
  * Source layer check.
  *
  * Purpose
- *   Enforce the 7-layer layout (AGENTS.md "Architecture"): every relative import follows the
+ *   Enforce the source layer layout (AGENTS.md "Architecture"): every relative import follows the
  *   layers table, features don't import each other, there are no runtime import cycles, and the
  *   pure layers (lib, sim) use no browser, storage, network or timer APIs.
  *
@@ -27,9 +27,10 @@ const ALLOWED: Record<string, readonly string[]> = {
     compute: ["lib", "sim"],
     state: ["lib", "sim", "compute"],
     components: ["lib"],
+    store: ["lib", "sim", "components"],
     render: ["lib", "sim", "state", "components"],
-    features: ["lib", "sim", "compute", "state", "components", "render"],
-    app: ["lib", "sim", "compute", "state", "components", "render", "features"],
+    features: ["lib", "sim", "compute", "state", "components", "store", "render"],
+    app: ["lib", "sim", "compute", "state", "components", "store", "render", "features"],
     "main.ts": ["app"],
 };
 

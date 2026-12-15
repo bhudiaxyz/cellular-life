@@ -46,7 +46,7 @@ should not implement rule logic.
 
 ## 3. Architecture
 
-Seven layers; each imports only from the layers before it (enforced by `npm run layers`, see
+Eight layers; each imports only from the layers before it (enforced by `npm run layers`, see
 `scripts/layers.ts` and AGENTS.md "Architecture"). Features never import each other, and `lib/` and
 `sim/` are pure: no DOM, storage, network or timers.
 
@@ -57,11 +57,14 @@ src/sim/          2  pure automata: rules, life (Life stepping), seeds, spatial 
 src/compute/      3  gpu.ts, the optional WebGPU Life backend
 src/state/        4  simulation-session.ts: simulation state and stepping, no DOM
 src/components/   5  generic UI: dom.ts (element lookup, full screen), message-dialog.ts
-src/render/       6  three.js: renderer.ts, voxel.ts (micro-voxel mesher), orbit-controls.ts,
+src/store/        6  load / save: seed-files.ts (seed JSON, standalone HTML, PNG, Copy link),
+                     rule-link.ts (share-link URL hash), user-presets.ts (presets in localStorage)
+src/render/       7  three.js: renderer.ts, voxel.ts (micro-voxel mesher), orbit-controls.ts,
                      palettes.ts, tier.ts (GPU tier detection and quality settings)
-src/features/     7  setup-panel.ts (panel / top-bar bindings and view), seed-files.ts,
-                     splash.ts (boot stages and the voxel emblem)
-src/app/app.ts    7  composition root; src/main.ts is the browser entry
+src/features/     8  setup-panel.ts (panel / top-bar bindings and view), splash.ts (boot stages
+                     and the voxel emblem)
+src/app/app.ts    8  composition root; src/main.ts is the browser entry
+db/                  cellular_life.sql: Supabase schema for saved presets (not used by the app yet)
 index.html           app shell, help dialog and splash markup
 src/styles/          app.css, theme.css (tokens), form-controls.css, topbar.css, setup-panel.css,
                      dialog.css: component styles, each with its own skinning tokens
@@ -116,8 +119,15 @@ Imports are untrusted input. Validate the version, lattice dimensions, cell coun
 custom offsets before the session changes. Current imports accept sizes from `8` through `64`;
 the interface's size control uses its own supported steps.
 
-`src/features/seed-files.ts` handles JSON import/export and the self-contained HTML export. Escape
-dynamic text and prevent serialized seed content from terminating the generated script.
+`src/store/seed-files.ts` handles JSON import/export, the self-contained HTML export, Save PNG and
+Copy link. Escape dynamic text and prevent serialized seed content from terminating the generated
+script.
+
+Share links (`src/store/rule-link.ts`) carry the rule, neighbourhood, boundary and size in the URL
+hash, never cells; built-in presets go by name, anything else by counts. Saved presets
+(`src/store/user-presets.ts`) live in localStorage. Both are untrusted on load: counts are clamped to
+0–26, states to 2–16 and sizes to the slider's range, and invalid entries are dropped. Presets may
+carry their own neighbourhood and centred box seed (`Rule.neighbourhood`, `Rule.seed`).
 
 ## 8. Rendering
 
@@ -158,9 +168,12 @@ one component, override its own tokens (`--field-*`, `--topbar-*`, `--panel-*`) 
 top bar shows the live run: generation, occupied voxels, the last step's births / deaths and time,
 the active rule, status and compute backend. The setup panel collapses to a rail (to its header on
 phones), each numbered section folds from its title (expanded by default), and the top bar's help
-button opens the setup guide. Voxel appearance adds Colour by (palette, density, age), a Slice
-through the x layers, and an optional close-up depth of field on the high tier. `features/setup-panel.ts` binds UI events and
-keyboard shortcuts. The 3D stage supports drag-to-orbit, click-to-paint, and wheel zoom. Keep labels
+button opens the setup guide. Voxel appearance adds Colour by (palette, density, age,
+neighbours, radial, layers), Cell outlines (a shader band on `SOLID`, switched by a uniform), a
+Slice through the x layers, and an optional close-up depth of field on the high tier.
+`features/setup-panel.ts` binds UI events and keyboard shortcuts. The 3D stage supports
+drag-to-orbit, click-to-paint, wheel zoom down to inside the lattice, and W / S to fly the view
+forward and back. Keep labels
 accessible and insert dynamic text with `textContent`.
 
 ## 12. Checks and tooling

@@ -175,3 +175,26 @@ export function faceGeometry(f: FaceSet, scale: number) {
 
 /** Shared lit voxel material: semi-gloss, so the key and rim lights leave specular highlights. */
 export const SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+
+/** Cell outline band width in cell units (0 = off); a uniform, so toggling needs no recompile. */
+export const OUTLINE = { value: 0 };
+
+// Outlines: darken fragments within OUTLINE of two of the cell's faces, i.e. along its edges. The
+// cell geometry spans 0–1 on each axis before the instance transform.
+SOLID.onBeforeCompile = (shader) => {
+    shader.uniforms.uOutline = OUTLINE;
+    shader.vertexShader =
+        "varying vec3 vCell;\n" +
+        shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvCell = position;");
+    shader.fragmentShader =
+        "uniform float uOutline;\nvarying vec3 vCell;\n" +
+        shader.fragmentShader.replace(
+            "#include <color_fragment>",
+            `#include <color_fragment>
+            if (uOutline > 0.0) {
+                vec3 edge = min(vCell, 1.0 - vCell);
+                float near = step(edge.x, uOutline) + step(edge.y, uOutline) + step(edge.z, uOutline);
+                if (near >= 2.0) diffuseColor.rgb *= 0.3;
+            }`
+        );
+};

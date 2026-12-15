@@ -1,26 +1,31 @@
 /**
- * Seed import and export controls.
+ * Seeds & Export controls: seed import / export, standalone HTML, PNG snapshot and share link.
  *
  * Purpose
- *   Keep downloads and file parsing outside the simulation controller.
+ *   Keep downloads, file parsing and link writing outside the simulation controller.
  *
  * Usage
- *   Bound by app.ts; data validation is delegated to ../sim/seeds.ts.
+ *   Bound by app.ts; data validation is delegated to ../sim/seeds.ts and rule-link.ts.
  *
  * Highlights
  *   - Seed labels are HTML-escaped and serialized data cannot terminate the generated script.
+ *   - Copy link writes the hash into the address bar too, so the link also survives a reload.
  *
- * See also: ../sim/seeds.ts, ../app/app.ts.
+ * See also: ../sim/seeds.ts, rule-link.ts, ../app/app.ts.
  */
 import { PRESETS } from "../sim/rules";
 import { importSeed, type SeedData } from "../sim/seeds";
 import { showMessageDialog } from "../components/message-dialog";
 import { requireElement } from "../components/dom";
+import { encodeRuleLink, type RuleLink } from "./rule-link";
 
 export interface SeedFileActions {
     exportData(): SeedData;
     getGeneration(): number;
     importData(data: SeedData): void;
+    /** The current frame as a PNG, or null when the canvas can't be read. */
+    capture(): Promise<Blob | null>;
+    ruleLink(): RuleLink;
 }
 
 /** Trigger a browser download for a generated file. */
@@ -101,6 +106,30 @@ export function bindSeedFiles(actions: SeedFileActions): () => void {
         () => {
             const data = actions.exportData();
             download(new Blob([standaloneHtml(data)], { type: "text/html" }), "cellular-life-standalone.html");
+        },
+        { signal }
+    );
+    requireElement<HTMLButtonElement>("#snapshot").addEventListener(
+        "click",
+        async () => {
+            const png = await actions.capture();
+            if (png) download(png, `cellular-life-${actions.exportData().size}³-g${actions.getGeneration()}.png`);
+            else showMessageDialog("Could not save PNG", "The browser could not read the view.");
+        },
+        { signal }
+    );
+    requireElement<HTMLButtonElement>("#share").addEventListener(
+        "click",
+        async () => {
+            const url = `${location.origin}${location.pathname}#${encodeRuleLink(actions.ruleLink())}`;
+            history.replaceState(null, "", url);
+            try {
+                await navigator.clipboard.writeText(url);
+                showMessageDialog("Link copied", "The link opens this rule, neighbourhood, boundary and size.");
+            } catch {
+                // No clipboard access (insecure context or denied): show the link to copy by hand.
+                showMessageDialog("Copy this link", url);
+            }
         },
         { signal }
     );

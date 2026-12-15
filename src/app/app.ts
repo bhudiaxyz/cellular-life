@@ -22,7 +22,10 @@ import { drawEmblem, BootScreen } from "../features/splash";
 import { bindControls, type ControlActions, SimulationView } from "../features/setup-panel";
 import { requireElement } from "../components/dom";
 import { SimulationSession } from "../state/simulation-session";
-import { bindSeedFiles, type SeedFileActions } from "../features/seed-files";
+import { bindSeedFiles, type SeedFileActions } from "../store/seed-files";
+import { decodeRuleLink, type RuleLink } from "../store/rule-link";
+import { deleteUserPreset, loadUserPresets, saveUserPreset } from "../store/user-presets";
+import { showMessageDialog } from "../components/message-dialog";
 import type { Neighbourhood, NeighbourOffset } from "../sim/rules";
 import type { SeedData, SeedKind } from "../sim/seeds";
 
@@ -80,8 +83,12 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
                 this.session.toggleCell(index, this.view.getBrush());
             };
             this.view.populatePalettes(this.renderer.getPaletteNames());
+            for (const preset of loadUserPresets()) this.view.addPresetOption(preset.name);
             await this.boot.showStep(1);
             this.session.initializeSeed();
+            // A shared link (Copy link) opens with its rule, neighbourhood, boundary and size.
+            const link = decodeRuleLink(location.hash);
+            if (link) this.applyLink(link);
             this.view.setRule(this.session.snapshot.rule);
             this.session.setGpu(null);
             await this.boot.showStep(2);
@@ -140,10 +147,29 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
         this.session.reseed();
     }
 
-    /** Select a named rule preset and refresh its visible controls. */
+    /** Select a named rule preset (its neighbourhood, and seed if it has one) and refresh the panel. */
     setPreset(name: string) {
-        const rule = this.session.setPreset(name);
-        if (rule) this.view?.setRule(rule);
+        if (this.session.setPreset(name)) this.view?.syncSettings(this.session.snapshot);
+    }
+
+    /** Save the current rule and neighbourhood as a browser preset under a name, and select it. */
+    savePreset(name: string) {
+        const state = this.session.snapshot;
+        const { saved, message } = saveUserPreset({ ...state.rule, neighbourhood: state.neighbourhood }, name);
+        if (saved) {
+            this.view?.addPresetOption(saved.name);
+            this.setPreset(saved.name);
+        }
+        showMessageDialog(saved ? "Preset saved" : "Could not save preset", message);
+    }
+
+    /** Delete the selected browser preset; its rule stays active as Custom. */
+    deletePreset() {
+        const rule = this.session.snapshot.rule;
+        if (!deleteUserPreset(rule.name)) return;
+        this.view?.removePresetOption(rule.name);
+        this.session.setCustomRule(rule.birth.join(","), rule.survive.join(","), String(rule.states));
+        this.view?.setRule(this.session.snapshot.rule);
     }
 
     /** Apply custom birth, survival, and state-count settings. */
@@ -238,6 +264,12 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
         this.wake();
     }
 
+    /** Draw cell outlines, or not. */
+    setOutlines(on: boolean) {
+        this.getRenderer().setOutlines(on);
+        this.wake();
+    }
+
     /** Handle global simulation shortcuts when a form control is not focused. */
     onKeydown(event: KeyboardEvent) {
         // Keys a control already handled, or typed into a field or pressed on a button, aren't shortcuts.
@@ -251,6 +283,10 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
         if (event.key === "." || event.key === "ArrowRight") this.session.oneStep();
         if (event.key === "r") this.session.reseed();
         if (event.key === "Escape") this.session.pause();
+        if (event.key === "w" || event.key === "s") {
+            this.getRenderer().fly(event.key === "w" ? 1 : -1);
+            this.wake();
+        }
     }
 
     /** Export the current seed and simulation configuration. */
@@ -261,6 +297,28 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
     /** Return the current generation number. */
     getGeneration() {
         return this.session.snapshot.generation;
+    }
+
+    /** Draw a frame and return it as a PNG. */
+    capture() {
+        return this.getRenderer().capture();
+    }
+
+    /** The settings a share link carries. */
+    ruleLink(): RuleLink {
+        const { rule, neighbourhood, boundary, size } = this.session.snapshot;
+        return { rule, neighbourhood, boundary, size };
+    }
+
+    /** Apply a decoded share link: size first (it reseeds), then the rule, neighbourhood and boundary. */
+    private applyLink(link: RuleLink) {
+        if (link.size !== this.session.snapshot.size) this.session.setSize(link.size);
+        const { rule } = link;
+        if (!this.session.setPreset(rule.name))
+            this.session.setCustomRule(rule.birth.join(","), rule.survive.join(","), String(rule.states));
+        this.session.setNeighbourhood(link.neighbourhood);
+        this.session.setBoundary(link.boundary);
+        this.view?.syncSettings(this.session.snapshot);
     }
 
     /** Load imported seed data and synchronize the presentation. */

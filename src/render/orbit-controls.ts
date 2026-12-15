@@ -30,7 +30,7 @@ export const MIN_PHI = 0.12,
     MAX_PHI = Math.PI - MIN_PHI;
 const DRAG_THRESHOLD = 4,
     ORBIT_SENSITIVITY = 0.006,
-    MIN_RADIUS = 8,
+    MIN_RADIUS = 2,
     MAX_RADIUS = 240,
     ZOOM_SENSITIVITY = 0.001;
 

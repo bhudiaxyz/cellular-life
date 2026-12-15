@@ -159,6 +159,7 @@
                                 <option value="noise">Sparse noise</option>
                                 <option value="sand">Sand pile</option>
                                 <option value="water">Water volume</option>
+                                <option value="box">Centred box · preset seed</option>
                             </select></label
                         ><label class="range-label">Lattice dimensions <b id="size-label">36³</b></label
                         ><input id="size" type="range" min="12" max="64" step="4" value="36" />
@@ -174,6 +175,14 @@
                                 <option>Crystal</option>
                                 <option>Pyroclastic</option>
                                 <option value="B5/S45">B5/S45</option>
+                                <option value="Amoeba 2">Amoeba 2</option>
+                                <option value="Builder">Builder</option>
+                                <option value="Crystal Growth 1">Crystal Growth 1</option>
+                                <option value="Crystal Growth 2">Crystal Growth 2</option>
+                                <option value="Slow Decay">Slow Decay</option>
+                                <option value="Spiky Growth">Spiky Growth</option>
+                                <option value="Ripple Cube">Ripple Cube</option>
+                                <option value="678 678">678 678</option>
                                 <option value="Custom">Custom</option>
                             </select></label
                         >
@@ -181,8 +190,15 @@
                             <label>Birth counts<input id="birth" value="5, 7, 8" spellcheck="false" /></label
                             ><label>Survival counts<input id="survive" value="4, 5, 6, 7" spellcheck="false" /></label>
                         </div>
-                        <label>Cell states <input id="states" type="number" min="2" max="8" value="2" /></label
+                        <label>Cell states <input id="states" type="number" min="2" max="16" value="2" /></label
                         ><label
+                            >Save rule as preset<input id="preset-name" maxlength="32" placeholder="Preset name" spellcheck="false"
+                        /></label>
+                        <div class="button-row">
+                            <button id="save-preset" class="secondary">Save preset</button
+                            ><button id="delete-preset" class="secondary" disabled>Delete preset</button>
+                        </div>
+                        <label
                             >Combine multiple rules<select id="rule-combine">
                                 <option value="union">Union · any rule matches</option>
                                 <option value="intersection">Intersection · all rules match</option>
@@ -197,6 +213,14 @@
                                 <option value="Crystal">Crystal</option>
                                 <option value="Pyroclastic">Pyroclastic</option>
                                 <option value="B5/S45">B5/S45</option>
+                                <option value="Amoeba 2">Amoeba 2</option>
+                                <option value="Builder">Builder</option>
+                                <option value="Crystal Growth 1">Crystal Growth 1</option>
+                                <option value="Crystal Growth 2">Crystal Growth 2</option>
+                                <option value="Slow Decay">Slow Decay</option>
+                                <option value="Spiky Growth">Spiky Growth</option>
+                                <option value="Ripple Cube">Ripple Cube</option>
+                                <option value="678 678">678 678</option>
                             </select></label
                         >
                         <p class="hint">
@@ -259,13 +283,14 @@ decay algae when life < 2</textarea>
                                 <option value="palette">Palette · material colours</option>
                                 <option value="density">Density · occupied neighbours</option>
                                 <option value="age">Age · generations survived</option>
+                                <option value="neighbours">Neighbours · hue per count</option>
+                                <option value="radial">Radial · hue by distance from centre</option>
+                                <option value="layer">Layers · bands from the centre</option>
                             </select></label
+                        ><label><input id="outlines" type="checkbox" /> Cell outlines · dark cell edges</label
                         ><label class="range-label">Slice <b id="slice-label">All layers</b></label
                         ><input id="slice" type="range" min="0" max="100" step="1" value="100" /><label
-                            >Depth of field<select id="dof">
-                                <option value="off">Off</option>
-                                <option value="on">On · blur when zoomed in (high-end GPUs)</option>
-                            </select></label
+                            ><input id="dof" type="checkbox" /> Depth of field · blur when zoomed in (high-end GPUs)</label
                         ><label
                             >Compute backend<select id="compute-mode">
                                 <option value="auto">Automatic · WebGPU when supported</option>
@@ -281,6 +306,7 @@ decay algae when life < 2</textarea>
                         <div class="button-grid">
                             <button id="import">↑ Import seed</button><button id="export">↓ Export JSON</button
                             ><button id="export-html" class="wide">↗ Export standalone seed HTML</button
+                            ><button id="snapshot">▣ Save PNG</button><button id="share">⧉ Copy link</button
                             ><input id="file" type="file" accept="application/json,.json" hidden />
                         </div>
                     </section>
@@ -325,7 +351,9 @@ decay algae when life < 2</textarea>
                     <h3>Keys</h3>
                     <p>
                         <kbd>Space</kbd> run / pause · <kbd>→</kbd> or <kbd>.</kbd> step · <kbd>R</kbd> new seed ·
-                        <kbd>Esc</kbd> pause. Drag to orbit, scroll to zoom, click to paint.
+                        <kbd>Esc</kbd> pause · <kbd>W</kbd> / <kbd>S</kbd> fly forward / back. Drag to orbit,
+                        scroll to zoom, click to paint. Fly in and zoom right up close to look around inside the
+                        lattice.
                     </p>
                     <p>
                         <b>Move the view</b> by dragging with the right or middle button (or Shift + drag); on a
@@ -343,12 +371,22 @@ decay algae when life < 2</textarea>
                             rules; <i>Spatial matter</i> moves and transforms materials such as sand and water.
                         </li>
                         <li><b>Paint element</b>: what a click in the view places (or erases).</li>
-                        <li><b>Seed pattern</b>: the shape New seed (R) creates.</li>
+                        <li>
+                            <b>Seed pattern</b>: the shape New seed (R) creates. <i>Centred box</i> is the seed of the
+                            last preset that came with its own (selecting such a preset starts from it).
+                        </li>
                         <li><b>Lattice dimensions</b>: cells per edge; larger lattices are denser but slower.</li>
                     </ul>
                     <h3><span>02</span> Automaton rules</h3>
                     <ul>
-                        <li><b>Rule preset</b>: a named rule; editing the counts switches it to Custom.</li>
+                        <li>
+                            <b>Rule preset</b>: a named rule; editing the counts switches it to Custom. Crystal
+                            Growth uses the Von Neumann neighbourhood, and several presets start from their own seed.
+                        </li>
+                        <li>
+                            <b>Save / Delete preset</b>: keep the current rule and neighbourhood under a name in this
+                            browser; it joins the preset lists.
+                        </li>
                         <li>
                             <b>Birth / Survival counts</b>: comma-separated neighbour counts that create a cell or
                             keep one alive.
@@ -384,8 +422,11 @@ decay algae when life < 2</textarea>
                         <li><b>Colour palette</b>: recolours cells and materials.</li>
                         <li>
                             <b>Colour by</b>: <i>Density</i> shades Life cells from sparse fronts to packed cores;
-                            <i>Age</i> shades them by how many generations they have survived.
+                            <i>Age</i> shades them by how many generations they have survived; <i>Neighbours</i>
+                            gives each neighbour count its own hue; <i>Radial</i> and <i>Layers</i> colour by distance
+                            from the centre, smoothly or in bands.
                         </li>
+                        <li><b>Cell outlines</b>: darkens each cell's edges so single cells stand out.</li>
                         <li><b>Slice</b>: hides layers from one side to cut into the lattice and see inside.</li>
                         <li>
                             <b>Depth of field</b>: softly blurs what is out of focus when you zoom in close (high-end
@@ -401,6 +442,11 @@ decay algae when life < 2</textarea>
                         <li>
                             Import or export a JSON seed with the lattice and every setting, or export a standalone
                             HTML page of the seed.
+                        </li>
+                        <li><b>Save PNG</b>: downloads the current view as an image.</li>
+                        <li>
+                            <b>Copy link</b>: copies a link that opens the same rule, neighbourhood, boundary and size
+                            (the cells themselves aren't in it: use JSON export for those).
                         </li>
                     </ul>
                 </div>

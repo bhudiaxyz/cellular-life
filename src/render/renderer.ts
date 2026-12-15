@@ -29,7 +29,7 @@ import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
 import { FXAAPass } from "three/addons/postprocessing/FXAAPass.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { voxelFaces, faceGeometry, setVoxelDetail, SOLID, voxelHash, type Box } from "./voxel";
+import { voxelFaces, faceGeometry, setVoxelDetail, SOLID, OUTLINE, voxelHash, type Box } from "./voxel";
 import type { TierSettings } from "./tier";
 import { getPalette, getPaletteNames } from "./palettes";
 import { MAX_PHI, MIN_PHI, OrbitControls, type OrbitState } from "./orbit-controls";
@@ -59,8 +59,18 @@ const FIT_PER_CELL = 1.22,
 /** Entries per transitioning instance in `moving`: instance, x, y, z, grows, r, g, b. */
 const MOVE = 8;
 
-/** How Life cells are coloured: material palette, neighbour density, or generations survived. */
-export type ColorMode = "palette" | "density" | "age";
+/**
+ * How Life cells are coloured: material palette, neighbour density (a warm tint on sparse fronts),
+ * generations survived, a hue per neighbour count, a hue by distance from the centre, or bands.
+ */
+export type ColorMode = "palette" | "density" | "age" | "neighbours" | "radial" | "layer";
+/** Layer colouring: the band width in cells, and the hue step between bands. */
+const LAYER_CELLS = 4,
+    LAYER_HUE = 0.13;
+/** Outlines: the edge band's width as a share of a cell. */
+const OUTLINE_WIDTH = 0.06;
+/** Flying: one W/S key press moves the view this share of the lattice edge (at least a cell). */
+const FLY_SHARE = 1 / 16;
 /**
  * Shadows: the key light's direction and the light-space margin around the lattice's bounding
  * sphere (a cube of edge n has radius n·√3/2) that the shadow camera covers.
@@ -360,6 +370,19 @@ export class AutomataRenderer {
                         this.color.lerp(this.tmpColor.setHex(FRONT_TINT), clamp(1 - around / 18, 0, 1));
                     else if (s === 1 && mode === "age")
                         this.color.lerp(this.tmpColor.setHex(CELL_NEXT), 1 - Math.min(this.ages[i] / AGE_SPAN, 1));
+                    else if (s === 1 && mode === "neighbours")
+                        // Blue (isolated) through green to red (packed).
+                        this.color.setHSL(0.66 * (1 - around / 26), 0.7, 0.55);
+                    else if (s === 1 && (mode === "radial" || mode === "layer")) {
+                        const r = Math.hypot(x - offset, y - offset, z - offset);
+                        this.color.setHSL(
+                            mode === "radial"
+                                ? 0.75 * (1 - Math.min(r / Math.max(1, offset), 1))
+                                : (Math.floor(r / LAYER_CELLS) * LAYER_HUE) % 1,
+                            0.65,
+                            0.55
+                        );
+                    }
                     this.color.multiplyScalar(tone);
                     if (animate && s === 1 && prev[i] !== 1) {
                         const { r, g, b } = this.color;
@@ -442,7 +465,7 @@ export class AutomataRenderer {
         this.composer.render();
     }
 
-    /** Colour Life cells by palette, neighbour density or survival age, and redraw. */
+    /** Colour Life cells by one of the colour modes (see ColorMode), and redraw. */
     setColorMode(mode: ColorMode) {
         this.colorMode = mode;
         this.update(this.states, this.size, this.spatial, this.generation);
@@ -452,6 +475,27 @@ export class AutomataRenderer {
     setSlice(fraction: number) {
         this.slice = clamp(fraction, 0, 1);
         this.update(this.states, this.size, this.spatial, this.generation);
+    }
+
+    /** Draw a dark band along each cell's edges, or not. */
+    setOutlines(on: boolean) {
+        OUTLINE.value = on ? OUTLINE_WIDTH : 0;
+    }
+
+    /** Fly the view forward (positive) or back along the camera's line of sight, into the lattice. */
+    fly(steps: number) {
+        this.updateCamera();
+        this.camera.getWorldDirection(this.panRight);
+        const reach = Math.max(this.size, 12);
+        this.controls.target
+            .addScaledVector(this.panRight, steps * Math.max(1, reach * FLY_SHARE))
+            .clampScalar(-reach, reach);
+    }
+
+    /** Draw a frame and return it as a PNG (read in the same task, before the canvas clears). */
+    capture(): Promise<Blob | null> {
+        this.render();
+        return new Promise((resolve) => this.canvas.toBlob(resolve, "image/png"));
     }
 
     /** Enable the close-up depth of field (high tier only; ignored elsewhere). */

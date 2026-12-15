@@ -16,6 +16,9 @@ import { MATERIAL_ID } from "../src/sim/reactions.ts";
 import { lifeStep, LIFE_N, PULSAR } from "../src/features/splash.ts";
 import { SimulationSession } from "../src/state/simulation-session.ts";
 import { classifyGpu, TIER_SETTINGS } from "../src/render/tier.ts";
+import { PRESETS } from "../src/sim/rules.ts";
+import { decodeRuleLink, encodeRuleLink } from "../src/store/rule-link.ts";
+import { parseUserPresets } from "../src/store/user-presets.ts";
 
 let failed = 0;
 
@@ -203,6 +206,83 @@ ok(
 {
     const change = generationChange(Uint8Array.from([0, 1, 1, 2, 0]), Uint8Array.from([1, 1, 3, 0, 0]));
     ok(change.born === 1 && change.died === 1, "life: generation change counts births and deaths");
+}
+
+// Presets from the Softology 3D list: von Neumann crystals, and presets that bring their own seed.
+{
+    const find = (name: string) => PRESETS.find((preset) => preset.name === name);
+    const crystal = find("Crystal Growth 1"),
+        builder = find("Builder");
+    ok(
+        PRESETS.length === 14 &&
+            crystal?.neighbourhood === "von-neumann" &&
+            crystal.birth.join() === "1,3" &&
+            crystal.survive.join() === "0,1,2,3,4,5,6" &&
+            builder?.birth.join() === "4,6,8,9" &&
+            builder.states === 10,
+        "rules: Softology presets expand their count ranges"
+    );
+    const box = makeSeed(12, "box", 1, 7, 1);
+    const live = box.reduce((sum, v) => sum + v, 0);
+    ok(live === 8 && box[index3(5, 5, 5, 12)] === 1 && box[0] === 0, "seed: a full box of half-edge 1 is centred");
+    const session = new SimulationSession();
+    session.setSize(16);
+    session.setPreset("Crystal Growth 2");
+    const state = session.snapshot;
+    ok(
+        state.neighbourhood === "von-neumann" && state.seedKind === "box" && state.rule.states === 5,
+        "session: a preset sets its neighbourhood and seed"
+    );
+    session.setPreset("Amoeba");
+    ok(session.snapshot.neighbourhood === "moore", "session: presets without one return to Moore");
+    session.dispose();
+}
+
+// Share links: presets go by name, custom rules by counts; decoded values are validated.
+{
+    const amoeba = PRESETS[0];
+    const back = decodeRuleLink(
+        "#" + encodeRuleLink({ rule: amoeba, neighbourhood: "von-neumann", boundary: "wrap", size: 48 })
+    );
+    ok(
+        back?.rule.name === amoeba.name &&
+            back.neighbourhood === "von-neumann" &&
+            back.boundary === "wrap" &&
+            back.size === 48,
+        "link: a preset link round-trips"
+    );
+    const custom = decodeRuleLink("b=3,99,3,-1&s=2,x&c=40&size=1000&n=bogus&e=bogus");
+    ok(
+        custom?.rule.name === "Custom" &&
+            custom.rule.birth.join() === "3" &&
+            custom.rule.survive.join() === "2" &&
+            custom.rule.states === 16 &&
+            custom.size === 64 &&
+            custom.neighbourhood === "moore" &&
+            custom.boundary === "dead",
+        "link: custom counts, states, size and options are clamped"
+    );
+    ok(decodeRuleLink("") === null && decodeRuleLink("#p=Nope") === null, "link: no rule means no link");
+}
+
+// Browser presets: stored data is untrusted and only valid rules load.
+{
+    const rules = parseUserPresets(
+        JSON.stringify([
+            { name: " Mine ", birth: [5, 4, 4], survive: [6], states: 3, neighbourhood: "von-neumann" },
+            { name: "", birth: [1], survive: [1], states: 2 },
+            { name: "Bad", birth: [27], survive: [1], states: 2 },
+            { name: "Bad states", birth: [1], survive: [1], states: 30 },
+        ])
+    );
+    ok(
+        rules.length === 1 && rules[0].name === "Mine" && rules[0].birth.join() === "4,5" && rules[0].user === true,
+        "presets: stored presets are validated"
+    );
+    ok(
+        parseUserPresets("{not json").length === 0 && parseUserPresets(null).length === 0,
+        "presets: bad storage loads none"
+    );
 }
 
 if (failed) {

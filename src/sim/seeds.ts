@@ -8,7 +8,7 @@
  *   - Generated seeds warm the sparse index used by the Life stepper.
  *
  * Usage
- *   Called by SimulationSession and seed-files.ts.
+ *   Called by SimulationSession and ../store/seed-files.ts.
  *
  * See also: life.ts, rules.ts.
  */
@@ -16,7 +16,7 @@ import { rng } from "../lib/math";
 import { index3, prepareSparseIndex } from "./life";
 import type { NeighbourOffset, Neighbourhood, Rule } from "./rules";
 
-export type SeedKind = "random" | "sphere" | "shell" | "noise" | "cross" | "sand" | "water";
+export type SeedKind = "random" | "sphere" | "shell" | "noise" | "cross" | "sand" | "water" | "box";
 
 export interface SeedData {
     programSource?: string;
@@ -34,8 +34,17 @@ export interface SeedData {
     boundary?: "dead" | "wrap";
 }
 
-/** Generate a deterministic lattice for the selected seed pattern and parameters. */
-export function makeSeed(size: number, kind: SeedKind = "sphere", density = 0.22, seed = 12345): Uint8Array {
+/**
+ * Generate a deterministic lattice for the selected seed pattern and parameters. "box" fills a
+ * centred cube of half-edge `boxRadius` cells at `density` (the presets' own seeds).
+ */
+export function makeSeed(
+    size: number,
+    kind: SeedKind = "sphere",
+    density = 0.22,
+    seed = 12345,
+    boxRadius = size / 4
+): Uint8Array {
     const cells = new Uint8Array(size ** 3);
     const rand = rng(seed);
     const c = (size - 1) / 2,
@@ -49,6 +58,8 @@ export function makeSeed(size: number, kind: SeedKind = "sphere", density = 0.22
                     d = Math.sqrt(dx * dx + dy * dy + dz * dz) / radius;
                 let on = false;
                 if (kind === "random") on = rand() < density;
+                else if (kind === "box")
+                    on = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) <= boxRadius && rand() < density;
                 else if (kind === "sphere") on = d < 0.72 && rand() < density * 2.8;
                 else if (kind === "shell") on = Math.abs(d - 0.72) < 0.13 && rand() < 0.92;
                 else if (kind === "noise") on = rand() < density && d < 1.0;
@@ -84,7 +95,7 @@ export function importSeed(data: unknown): SeedData {
         )
     )
         throw new Error("Seed contains an invalid neighbour mask");
-    if (!Array.from(d.cells).every((v) => Number.isInteger(v) && v >= 0 && v <= 8))
+    if (!Array.from(d.cells).every((v) => Number.isInteger(v) && v >= 0 && v <= 16))
         throw new Error("Seed contains invalid cell states");
     return d as SeedData;
 }

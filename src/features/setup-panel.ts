@@ -48,6 +48,9 @@ export interface ControlActions {
     setColorMode(mode: ColorMode): void;
     setSlice(fraction: number): void;
     setDepthOfField(on: boolean): void;
+    setOutlines(on: boolean): void;
+    savePreset(name: string): void;
+    deletePreset(): void;
     onKeydown(event: KeyboardEvent): void;
 }
 
@@ -62,7 +65,7 @@ function isNeighbourOffset(values: number[]): values is NeighbourOffset {
 
 /** Narrow a select value to one of the supported seed generators. */
 function isSeedKind(value: string): value is SeedKind {
-    return ["random", "sphere", "shell", "noise", "cross", "sand", "water"].includes(value);
+    return ["random", "sphere", "shell", "noise", "cross", "sand", "water", "box"].includes(value);
 }
 
 /** Narrow a pan button's data-pan value to a supported direction. */
@@ -102,6 +105,14 @@ export function bindControls(actions: ControlActions): () => void {
         )
     );
 
+    requireElement<HTMLButtonElement>("#save-preset").addEventListener(
+        "click",
+        () => actions.savePreset(requireElement<HTMLInputElement>("#preset-name").value),
+        { signal }
+    );
+    requireElement<HTMLButtonElement>("#delete-preset").addEventListener("click", () => actions.deletePreset(), {
+        signal,
+    });
     requireElement<HTMLSelectElement>("#simulation-mode").addEventListener(
         "change",
         (event) =>
@@ -253,9 +264,14 @@ export function bindControls(actions: ControlActions): () => void {
         },
         { signal }
     );
-    requireElement<HTMLSelectElement>("#dof").addEventListener(
+    requireElement<HTMLInputElement>("#dof").addEventListener(
         "change",
-        (event) => actions.setDepthOfField((event.currentTarget as HTMLSelectElement).value === "on"),
+        (event) => actions.setDepthOfField((event.currentTarget as HTMLInputElement).checked),
+        { signal }
+    );
+    requireElement<HTMLInputElement>("#outlines").addEventListener(
+        "change",
+        (event) => actions.setOutlines((event.currentTarget as HTMLInputElement).checked),
         { signal }
     );
     const fullscreen = requireElement<HTMLButtonElement>("#fullscreen");
@@ -324,10 +340,12 @@ export class SimulationView {
         requireElement<HTMLElement>("#compute-status").textContent = status;
     }
 
-    /** Synchronize the rule selector and its editable count fields. */
+    /** Synchronize the rule selector and its editable count fields; only user presets can be deleted. */
     setRule(rule: Rule) {
         const selector = requireElement<HTMLSelectElement>("#rule");
-        selector.value = PRESETS.some((preset) => preset.name === rule.name) ? rule.name : "Custom";
+        const preset = PRESETS.find((candidate) => candidate.name === rule.name);
+        selector.value = preset ? rule.name : "Custom";
+        requireElement<HTMLButtonElement>("#delete-preset").disabled = !preset?.user;
         requireElement<HTMLInputElement>("#birth").value = rule.birth.join(",");
         requireElement<HTMLInputElement>("#survive").value = rule.survive.join(",");
         requireElement<HTMLInputElement>("#states").value = String(rule.states);
@@ -337,6 +355,32 @@ export class SimulationView {
     setSize(size: number) {
         requireElement<HTMLInputElement>("#size").value = String(size);
         requireElement<HTMLElement>("#size-label").textContent = `${size}³`;
+    }
+
+    /** List a user preset in the rule and rule-stack selectors (before Custom), once. */
+    addPresetOption(name: string) {
+        for (const select of [
+            requireElement<HTMLSelectElement>("#rule"),
+            requireElement<HTMLSelectElement>("#rule-stack"),
+        ]) {
+            if (Array.from(select.options).some((option) => option.value === name)) continue;
+            const option = document.createElement("option");
+            option.value = name;
+            option.textContent = `★ ${name}`;
+            const custom = Array.from(select.options).find((candidate) => candidate.value === "Custom");
+            select.insertBefore(option, custom ?? null);
+        }
+    }
+
+    /** Remove a deleted user preset from the rule and rule-stack selectors. */
+    removePresetOption(name: string) {
+        for (const select of [
+            requireElement<HTMLSelectElement>("#rule"),
+            requireElement<HTMLSelectElement>("#rule-stack"),
+        ])
+            Array.from(select.options)
+                .find((option) => option.value === name)
+                ?.remove();
     }
 
     /** Populate the palette selector with renderer-provided names. */
@@ -352,6 +396,12 @@ export class SimulationView {
 
     /** Restore seed-related controls from the loaded simulation state. */
     applySeed(data: SeedData, state: Readonly<SimulationState>) {
+        this.syncSettings(state);
+        if (data.programSource) requireElement<HTMLTextAreaElement>("#rule-program").value = data.programSource;
+    }
+
+    /** Show the session's size, rule, mode, masks, neighbourhood, boundary and seed pattern in the panel. */
+    syncSettings(state: Readonly<SimulationState>) {
         this.setSize(state.size);
         this.setRule(state.rule);
         requireElement<HTMLSelectElement>("#simulation-mode").value = state.simulationMode;
@@ -364,9 +414,9 @@ export class SimulationView {
         Array.from(stack.options).forEach(
             (option) => (option.selected = state.extraRules.some((rule) => rule.name === option.value))
         );
-        if (data.programSource) requireElement<HTMLTextAreaElement>("#rule-program").value = data.programSource;
         requireElement<HTMLSelectElement>("#neighbourhood").value = state.neighbourhood;
         requireElement<HTMLSelectElement>("#boundary").value = state.boundary;
+        requireElement<HTMLSelectElement>("#seed-kind").value = state.seedKind;
     }
 
     /** Return the current brush state selected in the interface. */

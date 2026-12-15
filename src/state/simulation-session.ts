@@ -12,7 +12,14 @@
  *
  * See also: ../sim/life.ts, ../features/setup-panel.ts, ../app/app.ts.
  */
-import { PRESETS, NEIGHBOUR_MASKS, type EngineConfig, type Rule, type Neighbourhood } from "../sim/rules";
+import {
+    PRESETS,
+    NEIGHBOUR_MASKS,
+    type EngineConfig,
+    type Rule,
+    type Neighbourhood,
+    type PresetSeed,
+} from "../sim/rules";
 import { makeSeed, exportSeed, type SeedData, type SeedKind } from "../sim/seeds";
 import { generationChange, step, population, invalidateSparseIndex } from "../sim/life";
 import { stepSpatial } from "../sim/spatial";
@@ -39,6 +46,8 @@ export interface SimulationState {
     program: Program | null;
     density: number;
     seedKind: SeedKind;
+    /** The "box" seed's fill and half-edge, from the last preset that carried its own seed. */
+    boxSeed: PresetSeed;
     /** The last generation's change (cells born and died) and its compute time; null at a seed. */
     lastStep: { born: number; died: number; ms: number } | null;
 }
@@ -62,6 +71,7 @@ export class SimulationSession {
         program: null,
         density: 0.22,
         seedKind: "sphere",
+        boxSeed: { density: 0.3, radius: 5 },
         lastStep: null,
     };
     private gpu: WebGPUAutomata | null = null;
@@ -79,7 +89,7 @@ export class SimulationSession {
 
     /** Create the initial lattice from the selected size, seed type, and density. */
     initializeSeed() {
-        this.startFrom(makeSeed(this.state.size, this.state.seedKind, this.state.density));
+        this.startFrom(this.newSeed());
     }
 
     /** Replace the optional GPU backend and refresh the compute-status message. */
@@ -128,9 +138,7 @@ export class SimulationSession {
     /** Generate a randomized seed and reset the generation counter. */
     reseed() {
         this.pause();
-        this.startFrom(
-            makeSeed(this.state.size, this.state.seedKind, this.state.density, Math.floor(Math.random() * 0xffffffff))
-        );
+        this.startFrom(this.newSeed(Math.floor(Math.random() * 0xffffffff)));
     }
 
     /** Apply a named preset, returning null when no preset matches. */
@@ -138,7 +146,13 @@ export class SimulationSession {
         const preset = PRESETS.find((candidate) => candidate.name === name);
         if (!preset) return null;
         this.state.rule = this.copyRule(preset);
-        this.publish();
+        this.state.neighbourhood = preset.neighbourhood ?? "moore";
+        if (preset.seed) {
+            // Presets with their own seed start from it, as they were designed to.
+            this.state.boxSeed = preset.seed;
+            this.state.seedKind = "box";
+            this.reseed();
+        } else this.publish();
         return this.state.rule;
     }
 
@@ -160,7 +174,7 @@ export class SimulationSession {
             name: "Custom",
             birth: parse(birthText),
             survive: parse(surviveText),
-            states: clamp(Number(statesText) || 2, 2, 8),
+            states: clamp(Number(statesText) || 2, 2, 16),
         };
         this.publish();
     }
@@ -215,7 +229,7 @@ export class SimulationSession {
     /** Resize the lattice, regenerate its seed, and reset the generation. */
     setSize(size: number) {
         this.state.size = size;
-        this.startFrom(makeSeed(size, this.state.seedKind, this.state.density));
+        this.startFrom(this.newSeed());
     }
 
     /** Set the automatic-step interval, restarting the timer when running. */
@@ -294,6 +308,14 @@ export class SimulationSession {
         this.pauseTimer();
         this.gpu?.dispose();
         this.gpu = null;
+    }
+
+    /** A seed of the selected kind at the current size; "box" uses the preset's fill and half-edge. */
+    private newSeed(seed?: number) {
+        const { size, seedKind, density, boxSeed } = this.state;
+        if (seedKind !== "box") return makeSeed(size, seedKind, density, seed);
+        const radius = boxSeed.relative ? (boxSeed.radius * size) / 2 : boxSeed.radius;
+        return makeSeed(size, "box", boxSeed.density, seed, radius);
     }
 
     /** Make cells the new seed: the live lattice at generation 0, with a kept copy for restart(). */
