@@ -173,5 +173,5 @@ export function faceGeometry(f: FaceSet, scale: number) {
     return g.scale(scale / SUB, scale / SUB, scale / SUB);
 }
 
-/** Shared lit voxel material. */
-export const SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
+/** Shared lit voxel material: semi-gloss, so the key and rim lights leave specular highlights. */
+export const SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });

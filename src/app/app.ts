@@ -17,6 +17,7 @@
  */
 import { AutomataRenderer } from "../automata/renderer";
 import { WebGPUAutomata } from "../automata/gpu";
+import { detectTier, TIER_SETTINGS } from "../render/tier";
 import { drawEmblem } from "./emblem";
 import { BootScreen } from "./boot-screen";
 import { bindControls, type ControlActions } from "./controls";
@@ -40,6 +41,8 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
     private ready = false;
     private destroyed = false;
     private lastFrame = 0;
+    /** Shortest gap between drawn frames, from the device tier's frame-rate cap (less 1 ms of rAF jitter). */
+    private frameGapMs = 0;
     /** Idle loop state: whether a frame is scheduled, and when anything last changed. */
     private looping = false;
     private changedAt = 0;
@@ -62,7 +65,11 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
     async start() {
         try {
             await this.boot.showStep(0);
-            this.renderer = new AutomataRenderer(this.host);
+            const tier = detectTier();
+            if (tier === "none") throw new Error("This browser or device does not support WebGL 2.");
+            const settings = TIER_SETTINGS[tier];
+            this.frameGapMs = 1000 / settings.maxFps - 1;
+            this.renderer = new AutomataRenderer(this.host, settings);
             this.view = new SimulationView(this.renderer);
             this.session.onChange = (state) => {
                 this.view?.update(state);
@@ -290,7 +297,7 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
             return;
         }
         requestAnimationFrame(this.frame);
-        if (time - this.lastFrame < 16) return;
+        if (time - this.lastFrame < this.frameGapMs) return;
         this.lastFrame = time;
         this.getRenderer().render();
         const resolve = this.firstFrameReady;

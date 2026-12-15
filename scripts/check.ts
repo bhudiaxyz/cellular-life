@@ -141,7 +141,30 @@ ok(
     "tier: older mobile GPU classification"
 );
 ok(
-    TIER_SETTINGS["very-low"].sub === 1 && TIER_SETTINGS["very-low"].maxFps === 30,
+    classifyGpu({ renderer: "Adreno (TM) 730", mobile: true, cores: 8 }) === "mobile-high" &&
+        classifyGpu({ renderer: "ANGLE (Samsung Xclipse 920)", mobile: true, cores: 8 }) === "mobile-high" &&
+        classifyGpu({ renderer: "Apple GPU", mobile: true, cores: 4 }) === "mobile-high",
+    "tier: Galaxy S22 (both SoCs) and iPad classification"
+);
+ok(
+    classifyGpu({ renderer: "Mali-G76", mobile: true, cores: 8 }) === "mid" &&
+        classifyGpu({ renderer: "ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)", mobile: false, cores: 8 }) ===
+            "low",
+    "tier: 2019 phone and laptop classification"
+);
+ok(
+    classifyGpu({
+        renderer: "ANGLE (Intel, Intel(R) Arc(TM) Pro 140T GPU (32GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        mobile: false,
+        cores: 16,
+    }) === "high" && TIER_SETTINGS.low.sub === 3,
+    "tier: integrated Arc laptops are high, and micro voxels survive below very-low"
+);
+ok(
+    TIER_SETTINGS["very-low"].sub === 1 &&
+        TIER_SETTINGS["very-low"].maxFps === 30 &&
+        TIER_SETTINGS["very-low"].shadowMap === 0 &&
+        !TIER_SETTINGS["very-low"].bloom,
     "tier: very-low limits rendering cost"
 );
 

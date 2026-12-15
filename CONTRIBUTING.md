@@ -69,9 +69,8 @@ src/automata/palettes.ts    renderer material palettes
 src/core/life.ts            splash-emblem oscillator
 src/core/colors.ts          shared color constants
 src/core/palette.ts         legacy biome colors and color helpers used by the app
-src/render/voxel.ts         public voxel geometry facade
-src/render/voxel-mesher.ts  shared voxel mesh and material implementation
-src/render/voxel-shapes.ts  macro-voxel shape builders
+src/render/voxel.ts         macro / micro voxel mesher and shared material
+src/render/tier.ts          GPU tier detection and render-quality settings
 src/app/emblem.ts           splash emblem SVG renderer
 index.html                  app shell, help dialog and splash markup
 src/styles/app.css          app shell, splash and responsive layout
@@ -148,9 +147,8 @@ queries and simulation logic out of renderer frame work.
 
 ## 9. Voxel geometry and palettes
 
-Shared geometry is available through `src/render/voxel.ts`. The mesher and shape builders are split
-into `voxel-mesher.ts` and `voxel-shapes.ts`; preserve the facade for consumers that expect the
-shared import path. The splash emblem and automata renderer reuse this geometry code.
+Voxel geometry lives in `src/render/voxel.ts`: the automata renderer builds its cell LODs there and
+the splash emblem reuses its hash.
 
 Palette selection lives in `src/automata/palettes.ts`. Shared named colors belong in
 `src/core/colors.ts`; single-use colors should stay local to their feature. Avoid duplicate color
@@ -160,7 +158,9 @@ literals when a shared constant already exists.
 
 `index.html` keeps the app shell inert while the splash is visible. `BootScreen` reports startup
 stages; `CellularLifeApp` creates the renderer, initializes the seed, requests optional WebGPU
-support, and completes startup after the first rendered frame. Preserve visible error reporting if
+support, and completes startup after the first rendered frame. Before the renderer is created,
+`detectTier()` (`src/render/tier.ts`) probes WebGL 2 and classifies the GPU; without WebGL 2, boot
+fails with a visible message. `?tier=high|mobile-high|mid|low|very-low` forces a tier for testing. Preserve visible error reporting if
 initialization fails.
 
 ## 11. Input and UI
@@ -186,7 +186,7 @@ npm run build
 ```
 
 `npm run check` runs deterministic headless assertions for simulation rules, seeds, spatial
-movement, chunk serialization, the session's reset, and the retained device-tier helpers. There is no
+movement, chunk serialization, the session's reset, and device-tier classification. There is no
 configured browser smoke-test script. Run `npm run build` for entry-point and bundle validation.
 
 ## 13. GPU compute and performance
@@ -195,7 +195,9 @@ WebGPU is optional. The session keeps the CPU lattice authoritative and uses the
 for supported Life configurations. Initialization or stepping failures fall back to CPU; keep that
 fallback explicit and testable.
 
-The renderer chooses voxel detail by camera distance and caps device pixel ratio. Changes to GPU
+The renderer chooses voxel detail by camera distance, up to the tier's finest level. The tier also
+sets the pixel-ratio cap and pixel budget, MSAA on the composer target, bloom, the shadow map size
+and softness, and the frame-rate cap. The shadow map redraws only when the cells or the LOD change. Changes to GPU
 resource allocation must have a matching disposal path.
 
 The frame loop idles to save battery and heat on phones and tablets (`app/app.ts`). The scene has
@@ -207,10 +209,8 @@ stepping, and the simulation resumes when the tab is shown again.
 
 ## 14. Retained modules
 
-Some code remains from the repository's earlier island-game implementation, chiefly the device
-tiers and frame-time governor in `src/render/tier.ts` and `performance.ts`. They are not wired into
-the current app flow. Verify imports and callers before treating a retained module as active
-architecture or adding new UI behavior to it.
+`src/core/noise.ts` is retained for procedural features but is not imported by the app. Verify
+imports and callers before treating it as active architecture.
 
 ## 15. Browser lifecycle
 

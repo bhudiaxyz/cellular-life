@@ -22,16 +22,16 @@ Instructions for coding agents working in this repository. Explicit user instruc
   WebGPU compute, palettes, camera controls, and the three.js renderer.
 - `src/core/life.ts`, `src/core/colors.ts`, and `src/core/palette.ts` support the splash and active
   automata visuals.
-- `src/render/voxel.ts` is the public facade for `voxel-mesher.ts` and `voxel-shapes.ts`.
+- `src/render/voxel.ts` meshes macro / micro voxel cells; `src/render/tier.ts` classifies the device
+  GPU into render-quality tiers that `app.ts` passes to the renderer.
 - `index.html` and `src/styles/app.css` define the app shell, splash, and responsive layout.
 - `src/styles/` holds all CSS, imported in cascade order by `src/main.ts`: `app.css` (layout and
   splash), `theme.css` (theme tokens), then the components `form-controls.css` (fields),
   `topbar.css`, `setup-panel.css` and `dialog.css`. Each component reads the theme tokens through
   its own `--field-*`, `--topbar-*` or `--panel-*` tokens; skin a theme by overriding those.
 - `src/components/` contains shared UI components (the message dialog); their styles are in `src/styles/`.
-- Portions of `src/core/` and `src/render/` (`tier.ts`, `performance.ts`) are
-  retained from an earlier game implementation and are not connected to the current app flow.
-  Confirm actual imports and callers before extending them.
+- `src/core/noise.ts` is retained but not imported by the app. Confirm actual imports and callers
+  before extending it.
 - `npm run check` imports TypeScript modules directly for headless checks. Avoid syntax unsupported
   by the configured Node type-stripping path in files reached by that script.
 

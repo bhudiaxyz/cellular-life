@@ -2,7 +2,7 @@
  * Noise — the value noise every procedural system shares (the seeded generator is core/math.ts rng).
  *
  * Purpose
- *   Deterministic noise: the same seed always gives the same values, so worlds and weather are
+ *   Deterministic noise: the same seed always gives the same values, so procedural patterns are
  *   stable across runs and machines.
  *
  * Highlights
