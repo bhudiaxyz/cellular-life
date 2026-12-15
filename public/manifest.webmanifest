@@ -1,7 +1,7 @@
 {
     "name": "Cellular Life",
     "short_name": "Cellular Life",
-    "description": "A voxel god game. Shape the land, grow your tribe, work miracles and humble your rivals.",
+    "description": "A browser-based 3D cellular automata lab. Seed a voxel lattice, shape the rules, and explore how life and matter emerge over time.",
     "start_url": "./",
     "scope": "./",
     "display": "fullscreen",
