@@ -14,7 +14,7 @@
  *
  * See also: renderer.ts.
  */
-import { clamp } from "../core/math";
+import { clamp } from "../lib/math";
 
 export interface OrbitState {
     dragging: boolean;
@@ -74,6 +74,7 @@ export class OrbitControls {
             panning = false,
             spread = 0;
         const signal = this.listeners.signal;
+
         /** Midpoint and spread of the first two pointers. */
         const pair = () => {
             const [a, b] = [...this.pointers.values()];
@@ -132,6 +133,7 @@ export class OrbitControls {
             },
             { signal }
         );
+
         /** End one pointer; the last one up decides whether the gesture was a paint click. */
         const release = (event: PointerEvent, cancelled: boolean) => {
             if (!this.pointers.delete(event.pointerId)) return;

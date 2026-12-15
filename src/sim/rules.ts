@@ -8,11 +8,13 @@
  *   - Contains data only; simulation and rendering modules depend on it without cycles.
  *
  * Usage
- *   Imported directly by engine logic and exposed through engine.ts.
+ *   Imported directly by the simulation, session and setup panel.
  *
- * See also: engine.ts, rule-language.ts.
+ * See also: life.ts, rule-language.ts.
  */
+
 export type Neighbourhood = "moore" | "von-neumann";
+
 export interface Rule {
     name: string;
     birth: number[];
@@ -64,7 +66,9 @@ export const PRESETS: Rule[] = [
         description: "The compact Bays-style rule used by the original project.",
     },
 ];
+
 export type NeighbourOffset = [number, number, number];
+
 export interface EngineConfig {
     size: number;
     rule: Rule;

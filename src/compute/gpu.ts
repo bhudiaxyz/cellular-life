@@ -10,19 +10,21 @@
  * Highlights
  *   - Readback keeps rendering, seed export, and simulation state on the same CPU buffer.
  *
- * See also: rules.ts, life.ts, app.ts.
+ * See also: ../sim/rules.ts, ../sim/life.ts, ../state/simulation-session.ts.
  */
-import type { EngineConfig } from "./rules";
+import type { EngineConfig } from "../sim/rules";
 
 export class WebGPUAutomata {
     private device: any;
     private pipeline: any;
     private buffers: any[] = [];
     private size = 0;
+
     /** Wrap an already-created WebGPU device. */
     private constructor(device: any) {
         this.device = device;
     }
+
     /** Request a WebGPU device and build the Life compute pipeline when supported. */
     static async create(): Promise<WebGPUAutomata | null> {
         const gpu = (navigator as any).gpu;
@@ -41,6 +43,7 @@ export class WebGPUAutomata {
             return null;
         }
     }
+
     /** Run one Life generation on the GPU and read the resulting lattice back to the CPU. */
     async step(cells: Uint8Array, cfg: EngineConfig): Promise<Uint8Array> {
         const n = cfg.size,
@@ -60,6 +63,7 @@ export class WebGPUAutomata {
         }
         const [input, output, uniform, readback] = this.buffers;
         this.device.queue.writeBuffer(input, 0, Uint32Array.from(cells));
+
         /** Encode neighbor counts as a bit mask consumed by the shader. */
         const bits = (values: number[]) => values.reduce((v, x) => v | (1 << x), 0) >>> 0;
         const params = new ArrayBuffer(32),
@@ -92,11 +96,13 @@ export class WebGPUAutomata {
         readback.unmap();
         return Uint8Array.from(raw);
     }
+
     /** Release reusable buffers and destroy the WebGPU device. */
     dispose() {
         this.disposeBuffers();
         this.device?.destroy?.();
     }
+
     /** Destroy any allocated compute and readback buffers. */
     private disposeBuffers() {
         for (const b of this.buffers) b.destroy();

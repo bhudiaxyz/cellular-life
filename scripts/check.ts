@@ -4,19 +4,22 @@
  * Purpose
  *   Exercise the pure simulation, rule, seed, session and GPU-tier modules without a browser.
  *
- * See also: src/automata/, src/core/, scripts/ts-resolve.mjs.
+ * See also: src/sim/, src/state/, scripts/ts-resolve.mjs.
  */
-import { ChunkedVoxelWorld } from "../src/automata/chunked-world.ts";
-import { step, stepSpatial, makeSeed, index3, importSeed, generationChange } from "../src/automata/engine.ts";
-import { stepProgram } from "../src/automata/advanced-spatial.ts";
-import { parseRuleProgram, EXAMPLE_PROGRAM, toLifeRule } from "../src/automata/rule-language.ts";
-import { MATERIAL_ID } from "../src/automata/reactions.ts";
-import { tickChunkedWorld } from "../src/automata/world-simulation.ts";
-import { lifeStep, LIFE_N, PULSAR } from "../src/core/life.ts";
-import { SimulationSession } from "../src/app/simulation-session.ts";
+import { ChunkedVoxelWorld, tickChunkedWorld } from "../src/sim/world.ts";
+import { step, index3, generationChange } from "../src/sim/life.ts";
+import { stepSpatial } from "../src/sim/spatial.ts";
+import { makeSeed, importSeed } from "../src/sim/seeds.ts";
+import { stepProgram } from "../src/sim/advanced-spatial.ts";
+import { parseRuleProgram, EXAMPLE_PROGRAM, toLifeRule } from "../src/sim/rule-language.ts";
+import { MATERIAL_ID } from "../src/sim/reactions.ts";
+import { lifeStep, LIFE_N, PULSAR } from "../src/features/splash.ts";
+import { SimulationSession } from "../src/state/simulation-session.ts";
 import { classifyGpu, TIER_SETTINGS } from "../src/render/tier.ts";
 
 let failed = 0;
+
+/** Record a failed assertion with its message; the run exits non-zero if any fail. */
 function ok(condition: unknown, message: string) {
     if (!condition) {
         failed++;
@@ -24,7 +27,10 @@ function ok(condition: unknown, message: string) {
     }
 }
 
+/** Whether two lattice buffers hold identical cell states. */
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** Count the cells in a lattice that hold a given state. */
 const count = (cells: Uint8Array, state: number) => cells.reduce((n, value) => n + Number(value === state), 0);
 
 // The splash oscillator returns to its seed after two generations.

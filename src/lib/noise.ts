@@ -1,17 +1,17 @@
 /**
- * Noise — the value noise every procedural system shares (the seeded generator is core/math.ts rng).
+ * Noise — the value noise every procedural system shares (the seeded generator is math.ts rng).
  *
  * Purpose
  *   Deterministic noise: the same seed always gives the same values, so procedural patterns are
  *   stable across runs and machines.
  *
  * Highlights
- *   - Pure (only core/math.ts): imported by core, render and the Node checks alike.
+ *   - Pure (only math.ts): usable by any layer and the Node checks.
  *
  * Usage
  *   Available to deterministic procedural features; the current automata app does not import it.
  *
- * See also: core/math.ts.
+ * See also: math.ts.
  */
 import { lerp } from "./math";
 

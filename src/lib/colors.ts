@@ -1,17 +1,29 @@
 /**
- * Palette — the biome colour sets the automata palettes draw on, and packed-colour helpers.
+ * Shared colours and colour helpers.
  *
  * Purpose
- *   Keep the biome looks (sea, sand, land and rock) and the hex helpers in one pure module.
+ *   Hold the named material colours, the biome palettes the automata palettes are built from, and
+ *   packed-RGB helpers.
  *
  * Usage
- *   BIOME_PALETTES is read by automata/palettes.ts; cssHex and shadeHex by app/emblem.ts.
+ *   Imported by render/palettes.ts and features/splash.ts.
  *
  * Highlights
- *   - The UI theme lives in styles/theme.css as CSS variables; nothing here needs to reach the DOM.
+ *   - Pure data and functions: no DOM or three.js.
  *
- * See also: core/colors.ts, automata/palettes.ts, app/emblem.ts.
+ * See also: ../render/palettes.ts, ../features/splash.ts.
  */
+
+/** Materials of the automata palettes: life, sand, stone, crystal and fire. */
+export const LEAF = 0x4a9a34,
+    SANDSTONE = 0xc8a878,
+    GREYSTONE = 0x6a625c,
+    ICE = 0xcfe6f2,
+    EMBER = 0xff7a2a;
+
+/** Living cells (splash emblem, app icon): the cells of one generation and the next. */
+export const CELL = 0x5ee0b0,
+    CELL_NEXT = 0x6ec6ff;
 
 type Biome = "meadow" | "dunes" | "frost" | "ember";
 

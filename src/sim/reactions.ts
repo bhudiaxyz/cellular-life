@@ -5,14 +5,14 @@
  *   Define material identifiers and deterministic conversions for sparse voxel worlds.
  *
  * Usage
- *   Called by world-simulation.ts; callers may provide a custom reaction table.
+ *   Called by world.ts; callers may provide a custom reaction table.
  *
  * Highlights
  *   - Reactions are evaluated from the previous generation to avoid order-dependent cascades.
  *
- * See also: chunked-world.ts, world-simulation.ts, advanced-spatial.ts.
+ * See also: world.ts, advanced-spatial.ts.
  */
-import { ChunkedVoxelWorld } from "./chunked-world";
+import type { ChunkedVoxelWorld } from "./world";
 
 export type Material = "air" | "life" | "sand" | "water" | "stone" | "algae" | "crystal" | "fire" | "ash";
 export const MATERIAL_ID: Record<Material, number> = {
@@ -26,6 +26,7 @@ export const MATERIAL_ID: Record<Material, number> = {
     fire: 7,
     ash: 8,
 };
+
 export interface Reaction {
     name: string;
     from: Material;
@@ -48,6 +49,7 @@ const around: readonly [number, number, number][] = [
     [0, 0, 1],
     [0, 0, -1],
 ];
+
 /** Deterministic local reactions: coordinate+generation hashing avoids nondeterministic replay. */
 export function applyReactions(
     world: ChunkedVoxelWorld,

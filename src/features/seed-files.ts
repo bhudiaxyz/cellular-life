@@ -5,16 +5,17 @@
  *   Keep downloads and file parsing outside the simulation controller.
  *
  * Usage
- *   Bound by app.ts; data validation is delegated to automata/seeds.ts.
+ *   Bound by app.ts; data validation is delegated to ../sim/seeds.ts.
  *
  * Highlights
  *   - Seed labels are HTML-escaped and serialized data cannot terminate the generated script.
  *
- * See also: automata/seeds.ts, app.ts.
+ * See also: ../sim/seeds.ts, ../app/app.ts.
  */
-import { PRESETS, importSeed, type SeedData } from "../automata/engine";
+import { PRESETS } from "../sim/rules";
+import { importSeed, type SeedData } from "../sim/seeds";
 import { showMessageDialog } from "../components/message-dialog";
-import { requireElement } from "./dom";
+import { requireElement } from "../components/dom";
 
 export interface SeedFileActions {
     exportData(): SeedData;

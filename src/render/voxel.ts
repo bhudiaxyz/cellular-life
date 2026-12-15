@@ -6,12 +6,12 @@
  *   SUB micro voxels; macro colour and micro-level shading retain a chunky but finely textured look.
  *
  * Usage
- *   AutomataRenderer builds its cell LOD geometry here; app/emblem.ts uses voxelHash.
+ *   AutomataRenderer builds its cell LOD geometry here; features/splash.ts uses voxelHash.
  *
  * Highlights
  *   - Micro-voxel edges are notched and bumped deterministically, with corner ambient occlusion.
  *
- * See also: ../automata/renderer.ts, ../app/emblem.ts.
+ * See also: renderer.ts, ../features/splash.ts.
  */
 import * as THREE from "three";
 

@@ -10,28 +10,16 @@
  * Highlights
  *   - No DOM or renderer imports; the same session operations remain headless-testable.
  *
- * See also: automata/engine.ts, simulation-view.ts, app.ts.
+ * See also: ../sim/life.ts, ../features/setup-panel.ts, ../app/app.ts.
  */
-import {
-    PRESETS,
-    NEIGHBOUR_MASKS,
-    makeSeed,
-    generationChange,
-    step,
-    stepSpatial,
-    population,
-    exportSeed,
-    invalidateSparseIndex,
-    type EngineConfig,
-    type Rule,
-    type Neighbourhood,
-    type SeedData,
-    type SeedKind,
-} from "../automata/engine";
-import { WebGPUAutomata } from "../automata/gpu";
-import { clamp } from "../core/math";
-import { parseRuleProgram, toLifeRule, type Program } from "../automata/rule-language";
-import { stepProgram } from "../automata/advanced-spatial";
+import { PRESETS, NEIGHBOUR_MASKS, type EngineConfig, type Rule, type Neighbourhood } from "../sim/rules";
+import { makeSeed, exportSeed, type SeedData, type SeedKind } from "../sim/seeds";
+import { generationChange, step, population, invalidateSparseIndex } from "../sim/life";
+import { stepSpatial } from "../sim/spatial";
+import { WebGPUAutomata } from "../compute/gpu";
+import { clamp } from "../lib/math";
+import { parseRuleProgram, toLifeRule, type Program } from "../sim/rule-language";
+import { stepProgram } from "../sim/advanced-spatial";
 
 export interface SimulationState {
     size: number;

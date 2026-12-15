@@ -13,19 +13,18 @@
  *     a new generation, so the frame loop stops SETTLE_MS after the last of them and wake()
  *     restarts it. A hidden tab pauses stepping and resumes it on return.
  *
- * See also: simulation-session.ts, simulation-view.ts, controls.ts, boot-screen.ts.
+ * See also: ../state/simulation-session.ts, ../features/setup-panel.ts, ../features/splash.ts.
  */
-import { AutomataRenderer } from "../automata/renderer";
-import { WebGPUAutomata } from "../automata/gpu";
+import { AutomataRenderer } from "../render/renderer";
+import { WebGPUAutomata } from "../compute/gpu";
 import { detectTier, TIER_SETTINGS } from "../render/tier";
-import { drawEmblem } from "./emblem";
-import { BootScreen } from "./boot-screen";
-import { bindControls, type ControlActions } from "./controls";
-import { requireElement } from "./dom";
-import { SimulationSession } from "./simulation-session";
-import { SimulationView } from "./simulation-view";
-import { bindSeedFiles, type SeedFileActions } from "./seed-files";
-import type { Neighbourhood, NeighbourOffset, SeedData, SeedKind } from "../automata/engine";
+import { drawEmblem, BootScreen } from "../features/splash";
+import { bindControls, type ControlActions, SimulationView } from "../features/setup-panel";
+import { requireElement } from "../components/dom";
+import { SimulationSession } from "../state/simulation-session";
+import { bindSeedFiles, type SeedFileActions } from "../features/seed-files";
+import type { Neighbourhood, NeighbourOffset } from "../sim/rules";
+import type { SeedData, SeedKind } from "../sim/seeds";
 
 /** Idle: ms the loop keeps drawing after the last input or generation, before it stops. */
 const SETTLE_MS = 1500;

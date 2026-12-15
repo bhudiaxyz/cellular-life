@@ -12,6 +12,7 @@
  *
  * See also: styles/dialog.css, index.html.
  */
+
 /** Open the shared message dialog with a title and plain-text message. */
 export function showMessageDialog(title: string, message: string) {
     const dialog = document.querySelector<HTMLDialogElement>("#app-dialog");

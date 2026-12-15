@@ -8,7 +8,7 @@
  *   - A weakly-held active-cell index limits Life updates to occupied cells and their frontier.
  *
  * Usage
- *   Re-exported by engine.ts and used by seed generation and spatial evaluators.
+ *   Used by the session, the GPU backend, seed generation and spatial evaluators.
  *
  * See also: rules.ts, spatial.ts, seeds.ts.
  */
@@ -18,6 +18,7 @@ import { NEIGHBOUR_MASKS, type EngineConfig } from "./rules";
 export const index3 = (x: number, y: number, z: number, n: number) => x + n * (y + n * z);
 
 const activeCache = new WeakMap<Uint8Array, number[]>();
+
 /** Return the cached non-zero indexes, building the cache on first access. */
 function getActive(cells: Uint8Array) {
     let active = activeCache.get(cells);
@@ -28,10 +29,12 @@ function getActive(cells: Uint8Array) {
     }
     return active;
 }
+
 /** Build the sparse active-cell index before the next simulation step. */
 export function prepareSparseIndex(cells: Uint8Array) {
     getActive(cells);
 }
+
 /** Invalidate cached active indexes after direct mutation of a lattice buffer. */
 export function invalidateSparseIndex(cells: Uint8Array) {
     activeCache.delete(cells);

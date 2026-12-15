@@ -37,8 +37,8 @@ The application has two simulation modes:
 responsibilities:
 
 1. `SimulationSession` owns mutable automata state and simulation actions.
-2. `controls.ts` translates DOM and keyboard events into actions.
-3. `SimulationView` projects read-only session state into controls and the renderer.
+2. `bindControls` (`features/setup-panel.ts`) translates DOM and keyboard events into actions.
+3. `SimulationView` (same file) projects read-only session state into controls and the renderer.
 4. `AutomataRenderer` displays the current lattice and reports picked cells.
 
 Keep state changes in the session. The view should not mutate simulation data, and event handlers
@@ -46,42 +46,26 @@ should not implement rule logic.
 
 ## 3. Architecture
 
-```text
-src/main.ts                 browser entry point
-src/app/                    composition, startup, session, view, controls, seed files
-src/automata/engine.ts      stable facade for rules, seeds, Life and spatial stepping
-src/automata/rules.ts       rule types, presets, masks and engine configuration
-src/automata/life.ts        bounded Life stepper and population statistics
-src/automata/spatial.ts     bounded sand and water movement
-src/automata/advanced-spatial.ts
-                            compiled material-rule evaluation
-src/automata/rule-language.ts
-                            parser and compiler for spatial rule text
-src/automata/chunked-world.ts
-                            sparse signed-coordinate voxel storage
-src/automata/world-simulation.ts, reactions.ts
-                            chunked-world ticks and material reactions
-src/automata/gpu.ts         optional WebGPU compute backend
-src/automata/renderer.ts    three.js lattice rendering and picking
-src/automata/orbit-controls.ts
-                            camera orbit, zoom and pointer picking
-src/automata/palettes.ts    renderer material palettes
-src/core/life.ts            splash-emblem oscillator
-src/core/colors.ts          shared color constants
-src/core/palette.ts         legacy biome colors and color helpers used by the app
-src/render/voxel.ts         macro / micro voxel mesher and shared material
-src/render/tier.ts          GPU tier detection and render-quality settings
-src/app/emblem.ts           splash emblem SVG renderer
-index.html                  app shell, help dialog and splash markup
-src/styles/app.css          app shell, splash and responsive layout
-src/styles/theme.css        theme tokens (data-theme tables)
-src/styles/form-controls.css, topbar.css, setup-panel.css, dialog.css
-                            component styles, each with its own skinning tokens
-src/components/             shared dialog component
-```
+Seven layers; each imports only from the layers before it (enforced by `npm run layers`, see
+`scripts/layers.ts` and AGENTS.md "Architecture"). Features never import each other, and `lib/` and
+`sim/` are pure: no DOM, storage, network or timers.
 
-`src/automata/` contains the simulation engine and rendering features. DOM responsibilities live in
-`src/app/`; the app entry imports styles and starts the composition root.
+```text
+src/lib/          1  pure helpers: math.ts, noise.ts, colors.ts (named colours, biome palettes)
+src/sim/          2  pure automata: rules, life (Life stepping), seeds, spatial (sand / water),
+                     rule-language, advanced-spatial, reactions, world (sparse chunked world)
+src/compute/      3  gpu.ts, the optional WebGPU Life backend
+src/state/        4  simulation-session.ts: simulation state and stepping, no DOM
+src/components/   5  generic UI: dom.ts (element lookup, full screen), message-dialog.ts
+src/render/       6  three.js: renderer.ts, voxel.ts (micro-voxel mesher), orbit-controls.ts,
+                     palettes.ts, tier.ts (GPU tier detection and quality settings)
+src/features/     7  setup-panel.ts (panel / top-bar bindings and view), seed-files.ts,
+                     splash.ts (boot stages and the voxel emblem)
+src/app/app.ts    7  composition root; src/main.ts is the browser entry
+index.html           app shell, help dialog and splash markup
+src/styles/          app.css, theme.css (tokens), form-controls.css, topbar.css, setup-panel.css,
+                     dialog.css: component styles, each with its own skinning tokens
+```
 
 ## 4. Lattice and rules
 
@@ -94,7 +78,7 @@ model: the order in which cells are visited must not change the result.
 
 The engine supports Moore and von Neumann neighborhoods, built-in or custom masks, dead or wrapping
 boundaries, multiple rule sets, and union or intersection composition. Rule definitions and masks
-belong in `src/automata/rules.ts`.
+belong in `src/sim/rules.ts`.
 
 ## 5. Spatial matter
 
@@ -108,7 +92,7 @@ Do not conflate this unbounded storage API with the app's bounded lattice.
 
 ## 6. Rule language
 
-Spatial rules are parsed from a fixed line-oriented grammar in `src/automata/rule-language.ts`.
+Spatial rules are parsed from a fixed line-oriented grammar in `src/sim/rule-language.ts`.
 Supported statements include birth, survival, conversion, and decay. Example:
 
 ```text
@@ -124,7 +108,7 @@ JavaScript or pass it to `eval`.
 
 ## 7. Seeds and files
 
-Seed generation and validation live in `src/automata/seeds.ts`. The version `1` JSON format
+Seed generation and validation live in `src/sim/seeds.ts`. The version `1` JSON format
 contains dimensions, cell values, and a rule name; optional fields preserve the active mode,
 neighborhood, boundaries, masks, and rule configuration.
 
@@ -132,7 +116,7 @@ Imports are untrusted input. Validate the version, lattice dimensions, cell coun
 custom offsets before the session changes. Current imports accept sizes from `8` through `64`;
 the interface's size control uses its own supported steps.
 
-`src/app/seed-files.ts` handles JSON import/export and the self-contained HTML export. Escape
+`src/features/seed-files.ts` handles JSON import/export and the self-contained HTML export. Escape
 dynamic text and prevent serialized seed content from terminating the generated script.
 
 ## 8. Rendering
@@ -150,13 +134,13 @@ queries and simulation logic out of renderer frame work.
 Voxel geometry lives in `src/render/voxel.ts`: the automata renderer builds its cell LODs there and
 the splash emblem reuses its hash.
 
-Palette selection lives in `src/automata/palettes.ts`. Shared named colors belong in
-`src/core/colors.ts`; single-use colors should stay local to their feature. Avoid duplicate color
+Palette selection lives in `src/render/palettes.ts`. Shared named colors belong in
+`src/lib/colors.ts`; single-use colors should stay local to their feature. Avoid duplicate color
 literals when a shared constant already exists.
 
 ## 10. Startup
 
-`index.html` keeps the app shell inert while the splash is visible. `BootScreen` reports startup
+`index.html` keeps the app shell inert while the splash is visible. `BootScreen` (`features/splash.ts`) reports startup
 stages; `CellularLifeApp` creates the renderer, initializes the seed, requests optional WebGPU
 support, and completes startup after the first rendered frame. Before the renderer is created,
 `detectTier()` (`src/render/tier.ts`) probes WebGL 2 and classifies the GPU; without WebGL 2, boot
@@ -173,7 +157,7 @@ attribute. Add themes by defining the same `--theme-*` custom properties in `the
 one component, override its own tokens (`--field-*`, `--topbar-*`, `--panel-*`) for that theme. The
 top bar shows the live run: generation, occupied voxels, the last step's births / deaths and time,
 the active rule, status and compute backend. The setup panel collapses to a rail (to its header on
-phones), and the top bar's help button opens the setup guide. `controls.ts` binds UI events and
+phones), and the top bar's help button opens the setup guide. `features/setup-panel.ts` binds UI events and
 keyboard shortcuts. The 3D stage supports drag-to-orbit, click-to-paint, and wheel zoom. Keep labels
 accessible and insert dynamic text with `textContent`.
 
@@ -209,7 +193,8 @@ stepping, and the simulation resumes when the tab is shown again.
 
 ## 14. Retained modules
 
-`src/core/noise.ts` is retained for procedural features but is not imported by the app. Verify
+`src/lib/noise.ts` and `src/sim/world.ts` (the chunked world) are covered by checks but not used by
+the app yet. Verify
 imports and callers before treating it as active architecture.
 
 ## 15. Browser lifecycle

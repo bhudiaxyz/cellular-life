@@ -17,6 +17,7 @@ import { index3, invalidateSparseIndex } from "./life";
 /** Advance falling and flowing materials by at most one cell per generation. */
 export function stepSpatial(cells: Uint8Array, size: number, boundary: "dead" | "wrap" = "dead"): Uint8Array {
     const out = cells.slice();
+
     /** Test whether a destination is empty, applying wraparound when enabled. */
     const empty = (x: number, y: number, z: number) => {
         if (boundary === "wrap") {

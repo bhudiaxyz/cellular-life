@@ -13,7 +13,7 @@
  *   - Classification is deterministic for the same probe values (scripts/check.ts covers it).
  *   - Apple GPUs are identified by platform, because Safari reports every one as "Apple GPU".
  *
- * See also: ../automata/renderer.ts, voxel.ts, ../app/app.ts.
+ * See also: renderer.ts, voxel.ts, ../app/app.ts.
  */
 
 export type Tier = "high" | "mobile-high" | "mid" | "low" | "very-low";

@@ -13,17 +13,17 @@
  *   - Cost follows the device tier (render/tier.ts): pixel ratio and budget, MSAA, bloom, shadow
  *     map, and finest voxel detail. The shadow map redraws only when the cells or the LOD change.
  *
- * See also: palettes.ts, orbit-controls.ts, ../render/voxel.ts, ../render/tier.ts.
+ * See also: palettes.ts, orbit-controls.ts, voxel.ts, tier.ts.
  */
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { voxelFaces, faceGeometry, setVoxelDetail, SOLID, voxelHash, type Box } from "../render/voxel";
-import type { TierSettings } from "../render/tier";
+import { voxelFaces, faceGeometry, setVoxelDetail, SOLID, voxelHash, type Box } from "./voxel";
+import type { TierSettings } from "./tier";
 import { getPalette, getPaletteNames } from "./palettes";
 import { MAX_PHI, MIN_PHI, OrbitControls, type OrbitState } from "./orbit-controls";
-import { clamp } from "../core/math";
+import { clamp } from "../lib/math";
 
 const GRID_SIZE = 120;
 /**
@@ -170,15 +170,18 @@ export class AutomataRenderer {
         this.resizeObserver = new ResizeObserver(this.resize);
         this.resizeObserver.observe(this.canvas);
     }
+
     /** Replace the active material palette and recolor the current lattice. */
     setPalette(name: string) {
         this.palette = getPalette(name);
         this.update(this.states, this.size);
     }
+
     /** Return the names of palettes available to the UI. */
     getPaletteNames() {
         return getPaletteNames();
     }
+
     /** Rebuild instance transforms and colors from the current lattice buffer. */
     update(cells: Uint8Array, n: number, spatial = false) {
         this.states = cells;
@@ -227,6 +230,7 @@ export class AutomataRenderer {
         if (this.decayMesh.instanceColor) this.decayMesh.instanceColor.needsUpdate = true;
         this.renderer.shadowMap.needsUpdate = true;
     }
+
     /** Select a detail level for the current camera distance and render the scene. */
     render() {
         this.updateCamera();
@@ -240,6 +244,7 @@ export class AutomataRenderer {
         }
         this.composer.render();
     }
+
     /**
      * Move the view across the camera plane by a screen-pixel delta (right and down positive), so
      * the lattice follows the pointer at any zoom. The target stays within reach of the lattice.
@@ -284,6 +289,7 @@ export class AutomataRenderer {
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
     };
+
     /** Remove listeners and release renderer-owned GPU resources. */
     dispose() {
         this.resizeObserver.disconnect();
@@ -295,6 +301,7 @@ export class AutomataRenderer {
         this.shadowPlane.material.dispose();
         for (const g of this.lodGeometry) g.dispose();
     }
+
     /** Fit the key light's shadow camera to an n³ lattice, so shadow texels stay close to voxel size. */
     private fitShadow(n: number) {
         if (n === this.shadowSize) return;
@@ -325,6 +332,7 @@ export class AutomataRenderer {
         );
         this.camera.lookAt(c.target);
     }
+
     /** Raycast a pointer click and report the corresponding lattice index. */
     private pickCell(event: PointerEvent) {
         if (!this.onCellClick) return;

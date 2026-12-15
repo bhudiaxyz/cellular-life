@@ -13,25 +13,34 @@ Instructions for coding agents working in this repository. Explicit user instruc
     - `npm run build`: type-check and create the Vite production bundle.
     - `npm run format`: run the configured Prettier command; format only files in scope when possible.
 - There is no configured browser smoke-test script.
+- `npm run layers`: enforce the source layers (`scripts/layers.ts`).
 - `src/main.ts` starts `src/app/app.ts`, the composition root.
-- `src/app/simulation-session.ts` owns simulation state; it has no DOM dependency.
-- `src/app/simulation-view.ts` projects read-only state into the interface and renderer.
-- `src/app/controls.ts` translates UI events into actions; it does not own simulation logic.
-- `src/app/emblem.ts` draws the app-specific splash emblem.
-- `src/automata/` contains rule definitions, seeds, bounded and sparse-world simulation, optional
-  WebGPU compute, palettes, camera controls, and the three.js renderer.
-- `src/core/life.ts`, `src/core/colors.ts`, and `src/core/palette.ts` support the splash and active
-  automata visuals.
-- `src/render/voxel.ts` meshes macro / micro voxel cells; `src/render/tier.ts` classifies the device
-  GPU into render-quality tiers that `app.ts` passes to the renderer.
+
+## Architecture
+
+Seven layers under `src/`. A layer imports only from the layers listed before it in this table, never
+from a later one; there are no runtime import cycles, features never import each other, and `lib/`
+and `sim/` stay pure (no DOM, storage, network or timers). `npm run layers` enforces all of this.
+
+| Layer                 | May import                  | Contents                                                                                                                 |
+| --------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 1 `lib/`              | —                           | `math.ts` (keep as-is), `noise.ts`, `colors.ts` (named colours, biome palettes, hex helpers)                             |
+| 2 `sim/`              | lib                         | rules, Life stepping, seeds, spatial matter, the rule language, reactions, the chunked world                             |
+| 3 `compute/`          | lib, sim                    | `gpu.ts`, the optional WebGPU Life backend                                                                               |
+| 4 `state/`            | lib, sim, compute           | `simulation-session.ts`: simulation state, no DOM                                                                        |
+| 5 `components/`       | lib                         | generic UI: `dom.ts` (element lookup, full screen), `message-dialog.ts`                                                  |
+| 6 `render/`           | lib, sim, state, components | three.js: `renderer.ts`, `voxel.ts`, `orbit-controls.ts`, `palettes.ts`, `tier.ts` (device GPU tiers)                    |
+| 7 `features/`, `app/` | all earlier layers          | `setup-panel.ts` (controls + top-bar view), `seed-files.ts`, `splash.ts` (boot stages + emblem); `app/app.ts` wires them |
+
+- Put new code in the earliest layer that can hold it; keep files small but don't split a module
+  below one coherent purpose (merge tiny helpers into their functional home instead).
+- `sim/world.ts` (chunked world) and `lib/noise.ts` are covered by checks but not used by the app
+  yet. Confirm callers before extending them.
 - `index.html` and `src/styles/app.css` define the app shell, splash, and responsive layout.
 - `src/styles/` holds all CSS, imported in cascade order by `src/main.ts`: `app.css` (layout and
   splash), `theme.css` (theme tokens), then the components `form-controls.css` (fields),
   `topbar.css`, `setup-panel.css` and `dialog.css`. Each component reads the theme tokens through
   its own `--field-*`, `--topbar-*` or `--panel-*` tokens; skin a theme by overriding those.
-- `src/components/` contains shared UI components (the message dialog); their styles are in `src/styles/`.
-- `src/core/noise.ts` is retained but not imported by the app. Confirm actual imports and callers
-  before extending it.
 - `npm run check` imports TypeScript modules directly for headless checks. Avoid syntax unsupported
   by the configured Node type-stripping path in files reached by that script.
 
@@ -47,7 +56,7 @@ Instructions for coding agents working in this repository. Explicit user instruc
 - Preserve synchronous generation semantics: read the old lattice and write the next generation
   separately.
 - Validate imported seed data before changing session state. Never evaluate user-authored code.
-- Use the existing voxel mesher and shape helpers for voxel geometry.
+- Use the existing voxel mesher (`src/render/voxel.ts`) for voxel geometry.
 - Use `textContent` for dynamic labels and escape values when generating standalone HTML.
 - Keep imports one-way; use `import type` for type-only dependencies.
 - Reuse existing rule, color, palette, and geometry helpers instead of duplicating constants.
@@ -58,8 +67,13 @@ Instructions for coding agents working in this repository. Explicit user instruc
 
 - Substantive TypeScript files start with a structured header containing `Purpose`, `Usage`,
   `Highlights`, and `See also`. Do not include an `Operations` section.
-- Give each named function and method a concise doc comment describing its intent or contract.
-  Clear containing functions may explain the role of trivial anonymous callbacks.
+- Every function gets a concise `/** ... */` doc comment describing its intent or contract: function
+  declarations, class methods and constructors, and named arrow functions (`const f = () =>`,
+  class fields such as `resize = () =>`). Only anonymous inline callbacks are exempt; their
+  containing function may explain their role.
+- Spacing in `.ts` files: one blank line after the last import, and one blank line before each
+  function, method, class, interface, type and enum definition (above its doc comment). The blank
+  line is omitted only directly after an opening `{`, or where one already exists.
 - Inline comments explain non-obvious constraints and invariants, not obvious statements.
 - Keep `README.md` player-facing. Put architecture, simulation details, and development commands
   in `CONTRIBUTING.md`.

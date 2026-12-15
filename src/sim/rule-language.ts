@@ -21,12 +21,14 @@ export type RuleStatement =
     | { kind: "birth" | "survive"; material: string; counts: number[] }
     | { kind: "convert"; from: string; to: string; material: string; op: ">=" | ">" | "=" | "<=" | "<"; count: number }
     | { kind: "decay"; material: string; catalyst: string; op: ">=" | ">" | "=" | "<=" | "<"; count: number };
+
 export interface Program {
     name: string;
     statements: RuleStatement[];
     source: string;
 }
 const MATERIALS = new Set(["life", "algae", "sand", "water", "stone", "air", "crystal", "fire", "ash"]);
+
 /** Parse and validate the line-oriented spatial rule language. */
 export function parseRuleProgram(source: string): Program {
     const statements: RuleStatement[] = [];
@@ -79,6 +81,7 @@ export function parseRuleProgram(source: string): Program {
     return { name, statements, source };
 }
 export const EXAMPLE_PROGRAM = `# Reef ecosystem: life colonises water and slowly becomes algae\nrule Reef Garden\nbirth life 5,6\nsurvive life 4,5,6\nconvert water to algae when life >= 3\ndecay algae when life < 2`;
+
 /** Derive the classic Life rule fields from a compiled spatial program. */
 export function toLifeRule(program: Program): Rule {
     const birth = program.statements.find((s) => s.kind === "birth" && s.material === "life");

@@ -24,6 +24,7 @@ const OFFSETS: readonly [number, number, number][] = [
     [0, 0, 1],
     [0, 0, -1],
 ];
+
 /** Executes declarative local material rules synchronously on a bounded lattice. */
 export function stepProgram(cells: Uint8Array, size: number, program: Program): Uint8Array {
     const out = cells.slice(),
@@ -47,6 +48,7 @@ export function stepProgram(cells: Uint8Array, size: number, program: Program): 
             }
             return n;
         };
+
     /** Evaluate one parsed comparison operator. */
     const compare = (a: number, op: string, b: number) =>
         op === ">=" ? a >= b : op === ">" ? a > b : op === "=" ? a === b : op === "<=" ? a <= b : a < b;

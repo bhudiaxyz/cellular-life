@@ -10,9 +10,9 @@
  * Usage
  *   Called by SimulationSession and seed-files.ts.
  *
- * See also: engine.ts, life.ts, rules.ts.
+ * See also: life.ts, rules.ts.
  */
-import { rng } from "../core/math";
+import { rng } from "../lib/math";
 import { index3, prepareSparseIndex } from "./life";
 import type { NeighbourOffset, Neighbourhood, Rule } from "./rules";
 

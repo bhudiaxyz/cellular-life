@@ -10,11 +10,10 @@
  * Highlights
  *   - Material order matches the state indices used by the spatial renderer.
  *
- * See also: renderer.ts, core/palette.ts.
+ * See also: renderer.ts, ../lib/colors.ts.
  */
 import * as THREE from "three";
-import { EMBER, GREYSTONE, ICE, LEAF, SANDSTONE } from "../core/colors";
-import { BIOME_PALETTES } from "../core/palette";
+import { EMBER, GREYSTONE, ICE, LEAF, SANDSTONE, BIOME_PALETTES } from "../lib/colors";
 
 const meadow = BIOME_PALETTES.meadow,
     dunes = BIOME_PALETTES.dunes,
