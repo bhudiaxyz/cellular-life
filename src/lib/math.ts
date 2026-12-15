@@ -6,12 +6,12 @@
  *   three.js, and no imports, so any module and the headless checks can use it without cycles.
  *
  * Usage
- *   Imported by core/noise.ts and deterministic simulation modules.
+ *   Imported by noise.ts and deterministic simulation modules.
  *
  * Highlights
  *   - Dependency-free helpers can be used in both browser code and headless checks.
  *
- * See also: core/noise.ts (hash and value noise).
+ * See also: noise.ts (hash and value noise).
  */
 /** Constrain a number to the inclusive interval from lo to hi. */
 export const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);

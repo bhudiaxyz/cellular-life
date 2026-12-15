@@ -39,6 +39,8 @@ export interface TierSettings {
     sub: number;
     /** Cell triangles drawn per frame before the renderer steps down a level of detail. */
     triBudget: number;
+    /** Screen-space ambient occlusion, floor reflections and the optional depth of field. */
+    premium: boolean;
 }
 
 const MP = 1e6;
@@ -53,6 +55,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         softShadows: true,
         sub: 3,
         triBudget: 8e6,
+        premium: true,
     },
     "mobile-high": {
         dprCap: 2,
@@ -64,6 +67,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         softShadows: true,
         sub: 3,
         triBudget: 3e6,
+        premium: false,
     },
     mid: {
         dprCap: 1.5,
@@ -75,6 +79,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         softShadows: true,
         sub: 3,
         triBudget: 3e6,
+        premium: false,
     },
     low: {
         dprCap: 1,
@@ -86,6 +91,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         softShadows: false,
         sub: 3,
         triBudget: 1.5e6,
+        premium: false,
     },
     "very-low": {
         dprCap: 1,
@@ -97,6 +103,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         softShadows: false,
         sub: 1,
         triBudget: 0.5e6,
+        premium: false,
     },
 };
 

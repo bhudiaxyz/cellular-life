@@ -25,11 +25,16 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
+import { FXAAPass } from "three/addons/postprocessing/FXAAPass.js";
+import { Reflector } from "three/addons/objects/Reflector.js";
 import { voxelFaces, faceGeometry, setVoxelDetail, SOLID, voxelHash, type Box } from "./voxel";
 import type { TierSettings } from "./tier";
 import { getPalette, getPaletteNames } from "./palettes";
 import { MAX_PHI, MIN_PHI, OrbitControls, type OrbitState } from "./orbit-controls";
 import { clamp } from "../lib/math";
+import { CELL_NEXT } from "../lib/colors";
 
 /** The floor grid extends this share of the lattice edge beyond each side, in whole cells. */
 const FLOOR_MARGIN = 0.75;
@@ -43,6 +48,19 @@ const BURIED_SHADE = 0.32;
 /** Birth / death transition: duration, and above how many changing cells it is skipped. */
 const TRANSITION_MS = 140,
     TRANSITION_MAX = 20000;
+/** Newborn cells start this much brighter (into the bloom) and settle over the transition. */
+const NEWBORN_GLOW = 1.9;
+/** Colour-by ramps: sparse fronts (density) and the newest cells (age) take these tints. */
+const FRONT_TINT = 0xffc46b,
+    AGE_SPAN = 12;
+/** Camera fit: orbit distance per lattice edge at a landscape aspect, and the easing time. */
+const FIT_PER_CELL = 1.22,
+    FIT_MS = 900;
+/** Entries per transitioning instance in `moving`: instance, x, y, z, grows, r, g, b. */
+const MOVE = 8;
+
+/** How Life cells are coloured: material palette, neighbour density, or generations survived. */
+export type ColorMode = "palette" | "density" | "age";
 /**
  * Shadows: the key light's direction and the light-space margin around the lattice's bounding
  * sphere (a cube of edge n has radius n·√3/2) that the shadow camera covers.
@@ -105,6 +123,18 @@ export class AutomataRenderer {
     private moving: number[] = [];
     private transitionAt = 0;
     private transitionMs = TRANSITION_MS;
+    private colorMode: ColorMode = "palette";
+    /** Share of x layers shown (1 = all); hidden layers count as empty, so the cut face is drawn. */
+    private slice = 1;
+    /** Generations each live cell has survived, for the age colouring. */
+    private ages = new Uint16Array(0);
+    private fitRadius = 0;
+    private fitAt = 0;
+    private backdrop: THREE.CanvasTexture;
+    private bokeh: BokehPass | null = null;
+    private depthOfField = false;
+    private reflector: Reflector | null = null;
+    private tmpColor = new THREE.Color();
 
     /** Create the scene, voxel meshes, lighting, controls, and resize observer, sized to the tier. */
     constructor(
@@ -129,12 +159,26 @@ export class AutomataRenderer {
         this.composer = new EffectComposer(this.renderer);
         this.composer.renderTarget1.samples = this.composer.renderTarget2.samples = tier.msaa;
         this.composer.addPass(new RenderPass(this.scene, this.camera));
+        if (tier.premium) {
+            // Contact shadows in the creases between cells and micro voxels.
+            const ao = new GTAOPass(this.scene, this.camera);
+            ao.blendIntensity = 0.85;
+            ao.updateGtaoMaterial({ radius: 0.7, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 });
+            this.composer.addPass(ao);
+        }
         if (tier.bloom)
             this.composer.addPass(
                 new UnrealBloomPass(new THREE.Vector2(), BLOOM_STRENGTH, BLOOM_RADIUS, BLOOM_THRESHOLD)
             );
+        if (tier.premium) {
+            this.bokeh = new BokehPass(this.scene, this.camera, { focus: 40, aperture: 0.0025, maxblur: 0.006 });
+            this.bokeh.enabled = false;
+            this.composer.addPass(this.bokeh);
+        }
         // Tone mapping and the sRGB conversion happen once, in the final OutputPass.
         this.composer.addPass(new OutputPass());
+        // Tiers without MSAA smooth their edges with FXAA, which expects the final sRGB image.
+        if (!tier.msaa) this.composer.addPass(new FXAAPass());
         this.renderer.toneMapping = THREE.NeutralToneMapping;
         this.renderer.toneMappingExposure = EXPOSURE;
         this.renderer.setClearColor(0x0b1725);
@@ -147,7 +191,8 @@ export class AutomataRenderer {
         pmrem.dispose();
         this.scene.environment = this.envMap;
         this.scene.environmentIntensity = ENV_INTENSITY;
-        this.scene.background = new THREE.Color(0x0b1725);
+        this.backdrop = makeBackdrop();
+        this.scene.background = this.backdrop;
         this.scene.fog = new THREE.FogExp2(0x0b1725, 0.008);
         // Dim sky fill, so cells read by the shadows they cast on each other; a lighter ground bounce
         // keeps undersides green rather than black.
@@ -199,6 +244,17 @@ export class AutomataRenderer {
         this.shadowPlane.receiveShadow = true;
         this.shadowPlane.visible = tier.shadowMap > 0;
         this.scene.add(this.shadowPlane);
+        if (tier.premium) {
+            // A dim mirror under the lattice; the shadow floor and grid sit just above it.
+            this.reflector = new Reflector(new THREE.PlaneGeometry(1, 1), {
+                clipBias: 0.003,
+                textureWidth: 1024,
+                textureHeight: 1024,
+                color: 0x3a4a5c,
+            });
+            this.reflector.rotation.x = -Math.PI / 2;
+            this.scene.add(this.reflector);
+        }
         this.grid = new THREE.GridHelper(1, 1);
         this.scene.add(this.grid);
         this.camera.position.set(25, 25, 34);
@@ -239,6 +295,11 @@ export class AutomataRenderer {
             n === this.size &&
             spatial === this.spatial &&
             prev.length === cells.length;
+        if (this.ages.length !== cells.length || generation <= 0 || generation < this.generation)
+            this.ages = new Uint16Array(cells.length);
+        else if (animate)
+            for (let i = 0; i < cells.length; i++)
+                this.ages[i] = cells[i] === 1 && prev[i] === 1 ? Math.min(this.ages[i] + 1, 65535) : 0;
         this.transitionMs = Math.min(TRANSITION_MS, 0.8 * (now - this.updatedAt));
         this.updatedAt = now;
         this.generation = generation;
@@ -250,17 +311,19 @@ export class AutomataRenderer {
         let maxState = 2;
         if (!spatial) for (const s of cells) if (s > maxState) maxState = s;
         const offset = (n - 1) / 2,
-            heightScale = 1 / Math.max(1, n - 1);
+            heightScale = 1 / Math.max(1, n - 1),
+            cut = this.slice >= 1 ? n : Math.round(this.slice * n),
+            mode = spatial ? "palette" : this.colorMode;
 
-        /** The lattice state at a coordinate; 0 outside the bounds. */
+        /** The lattice state at a coordinate; 0 outside the bounds or beyond the slice. */
         const at = (x: number, y: number, z: number) =>
-            x < 0 || y < 0 || z < 0 || x >= n || y >= n || z >= n ? 0 : cells[x + n * (y + n * z)];
+            x < 0 || y < 0 || z < 0 || x >= cut || y >= n || z >= n ? 0 : cells[x + n * (y + n * z)];
         let count = 0,
             glowCount = 0;
         this.moving.length = 0;
         for (let z = 0; z < n; z++)
             for (let y = 0; y < n; y++)
-                for (let x = 0; x < n; x++) {
+                for (let x = 0; x < cut; x++) {
                     const i = x + n * (y + n * z),
                         s = cells[i];
                     if (!s) continue;
@@ -287,14 +350,22 @@ export class AutomataRenderer {
                     this.dummy.updateMatrix();
                     this.mesh.setMatrixAt(count, this.dummy.matrix);
                     this.cellIndices[count] = i;
-                    if (animate && s === 1 && prev[i] !== 1)
-                        this.moving.push(count, x - offset, y - offset, z - offset, 1);
                     const color = this.palette[spatial ? Math.min(s - 1, this.palette.length - 1) : s > 1 ? 3 : 0];
                     const tone =
                         (0.82 + 0.14 * y * heightScale + 0.28 * voxelHash(x, y, z)) *
                         (1 - (BURIED_SHADE * around) / 26) *
                         (decaying ? 0.45 + 0.55 * age : 1);
-                    this.color.setHex(color).multiplyScalar(tone);
+                    this.color.setHex(color);
+                    if (s === 1 && mode === "density")
+                        this.color.lerp(this.tmpColor.setHex(FRONT_TINT), clamp(1 - around / 18, 0, 1));
+                    else if (s === 1 && mode === "age")
+                        this.color.lerp(this.tmpColor.setHex(CELL_NEXT), 1 - Math.min(this.ages[i] / AGE_SPAN, 1));
+                    this.color.multiplyScalar(tone);
+                    if (animate && s === 1 && prev[i] !== 1) {
+                        const { r, g, b } = this.color;
+                        this.moving.push(count, x - offset, y - offset, z - offset, 1, r, g, b);
+                        this.color.multiplyScalar(NEWBORN_GLOW);
+                    }
                     this.mesh.setColorAt(count, this.color);
                     count++;
                     if (decaying) {
@@ -314,14 +385,19 @@ export class AutomataRenderer {
                 const x = i % n,
                     y = Math.floor(i / n) % n,
                     z = Math.floor(i / (n * n));
+                if (x >= cut) continue;
                 this.cellIndices[count] = -1;
                 this.color.setHex(this.palette[0]).multiplyScalar(0.82 + 0.14 * y * heightScale);
                 this.mesh.setColorAt(count, this.color);
-                this.moving.push(count++, x - offset, y - offset, z - offset, 0);
+                this.moving.push(count++, x - offset, y - offset, z - offset, 0, 0, 0, 0);
             }
-        if (this.moving.length / 5 > TRANSITION_MAX || this.transitionMs < 30) {
+        if (this.moving.length / MOVE > TRANSITION_MAX || this.transitionMs < 30) {
             // Too many changes, or generations too fast to see: draw the new generation directly.
-            for (let k = 0; k < this.moving.length; k += 5) if (!this.moving[k + 4]) count--;
+            for (let k = 0; k < this.moving.length; k += MOVE) {
+                const m = this.moving;
+                if (!m[k + 4]) count--;
+                else this.mesh.setColorAt(m[k], this.color.setRGB(m[k + 5], m[k + 6], m[k + 7]));
+            }
             this.moving.length = 0;
         }
         this.transitionAt = now;
@@ -342,7 +418,19 @@ export class AutomataRenderer {
         let lod = Math.min(radius > 105 ? 0 : radius > 48 ? 1 : 2, this.maxLod);
         // Big lattices step down a level of detail to stay within the tier's triangle budget.
         while (lod > 0 && this.mesh.count * this.lodTris[lod] > this.tier.triBudget) lod--;
-        if (this.moving.length) this.animateTransition(performance.now());
+        const now = performance.now();
+        if (this.moving.length) this.animateTransition(now);
+        if (this.fitAt) {
+            // Ease the orbit distance to frame a resized lattice.
+            this.controls.radius += (this.fitRadius - this.controls.radius) * 0.18;
+            if (Math.abs(this.fitRadius - this.controls.radius) < 0.05 || now - this.fitAt > FIT_MS) this.fitAt = 0;
+        }
+        if (this.bokeh) {
+            // Close-up only: focus on the orbit target, so the near and far cells soften.
+            this.bokeh.enabled = this.depthOfField && radius < Math.max(this.size, 12) * 1.15;
+            (this.bokeh.uniforms as Record<string, THREE.IUniform>).focus.value = radius;
+            (this.bokeh.uniforms as Record<string, THREE.IUniform>).aspect.value = this.camera.aspect;
+        }
         // Fog scales with the view depth, so any lattice size fades at the back by a similar share.
         (this.scene.fog as THREE.FogExp2).density = FOG_DEPTH / (radius + Math.max(this.size, 12));
         if (lod !== this.activeLod) {
@@ -352,6 +440,23 @@ export class AutomataRenderer {
             this.renderer.shadowMap.needsUpdate = true;
         }
         this.composer.render();
+    }
+
+    /** Colour Life cells by palette, neighbour density or survival age, and redraw. */
+    setColorMode(mode: ColorMode) {
+        this.colorMode = mode;
+        this.update(this.states, this.size, this.spatial, this.generation);
+    }
+
+    /** Show only the given share of x layers (1 = all), cutting into the lattice, and redraw. */
+    setSlice(fraction: number) {
+        this.slice = clamp(fraction, 0, 1);
+        this.update(this.states, this.size, this.spatial, this.generation);
+    }
+
+    /** Enable the close-up depth of field (high tier only; ignored elsewhere). */
+    setDepthOfField(on: boolean) {
+        this.depthOfField = on;
     }
 
     /**
@@ -403,7 +508,11 @@ export class AutomataRenderer {
     dispose() {
         this.resizeObserver.disconnect();
         this.orbitControls.dispose();
+        for (const pass of this.composer.passes) pass.dispose();
         this.composer.dispose();
+        this.reflector?.geometry.dispose();
+        this.reflector?.dispose();
+        this.backdrop.dispose();
         this.renderer.dispose();
         (this.decayMesh.material as THREE.Material).dispose();
         this.envMap.dispose();
@@ -419,13 +528,17 @@ export class AutomataRenderer {
         const t = clamp((now - this.transitionAt) / this.transitionMs, 0, 1),
             eased = 1 - (1 - t) * (1 - t),
             m = this.moving;
-        for (let k = 0; k < m.length; k += 5) {
+        const glow = 1 + (NEWBORN_GLOW - 1) * (1 - eased);
+        for (let k = 0; k < m.length; k += MOVE) {
             this.dummy.position.set(m[k + 1], m[k + 2], m[k + 3]);
             this.dummy.scale.setScalar(Math.max(m[k + 4] ? 0.45 + 0.55 * eased : 1 - eased, 1e-4));
             this.dummy.updateMatrix();
             this.mesh.setMatrixAt(m[k], this.dummy.matrix);
+            if (m[k + 4])
+                this.mesh.setColorAt(m[k], this.color.setRGB(m[k + 5], m[k + 6], m[k + 7]).multiplyScalar(glow));
         }
         this.mesh.instanceMatrix.needsUpdate = true;
+        if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
         if (t < 1) return;
         this.moving.length = 0;
         this.mesh.count = this.liveCount;
@@ -434,7 +547,12 @@ export class AutomataRenderer {
 
     /** Rebuild the floor grid with one line per cell boundary, and size the shadow floor to match. */
     private fitFloor(n: number) {
+        const first = !this.floorSize;
         this.floorSize = n;
+        // Narrow (portrait) views back off so the lattice fits the width too.
+        this.fitRadius = clamp(FIT_PER_CELL * n * Math.max(1, 1.4 / (this.camera.aspect || 1)), 8, 240);
+        if (first) this.controls.radius = this.fitRadius;
+        else this.fitAt = performance.now();
         const cells = n + 2 * Math.round(n * FLOOR_MARGIN);
         this.scene.remove(this.grid);
         this.grid.geometry.dispose();
@@ -445,6 +563,10 @@ export class AutomataRenderer {
         this.scene.add(this.grid);
         this.shadowPlane.scale.set(cells, cells, 1);
         this.shadowPlane.position.y = this.grid.position.y - 0.02;
+        if (this.reflector) {
+            this.reflector.scale.set(cells, cells, 1);
+            this.reflector.position.y = this.shadowPlane.position.y - 0.02;
+        }
     }
 
     /** Fit the key light's shadow camera to an n³ lattice, so shadow texels stay close to voxel size. */
@@ -493,4 +615,22 @@ export class AutomataRenderer {
             hit?.instanceId !== undefined && hit.instanceId < this.liveCount ? this.cellIndices[hit.instanceId] : -1;
         if (index >= 0) this.onCellClick(index);
     }
+}
+
+/** A radial backdrop: lighter behind the lattice, darkening toward the corners. */
+function makeBackdrop() {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 512;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+        const g = ctx.createRadialGradient(256, 230, 20, 256, 256, 380);
+        g.addColorStop(0, "#17304a");
+        g.addColorStop(0.55, "#0d1c2c");
+        g.addColorStop(1, "#060d16");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 512, 512);
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
 }

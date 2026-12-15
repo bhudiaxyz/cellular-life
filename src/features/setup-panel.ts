@@ -19,7 +19,7 @@ import { EXAMPLE_PROGRAM } from "../sim/rule-language";
 import type { SeedData, SeedKind } from "../sim/seeds";
 import { canFullscreen, toggleFullscreen, requireElement } from "../components/dom";
 import { showMessageDialog } from "../components/message-dialog";
-import type { AutomataRenderer } from "../render/renderer";
+import type { AutomataRenderer, ColorMode } from "../render/renderer";
 import { population } from "../sim/life";
 import type { SimulationState } from "../state/simulation-session";
 
@@ -45,6 +45,9 @@ export interface ControlActions {
     setSeedKind(kind: SeedKind): void;
     applyProgram(source: string): string;
     setPalette(name: string): void;
+    setColorMode(mode: ColorMode): void;
+    setSlice(fraction: number): void;
+    setDepthOfField(on: boolean): void;
     onKeydown(event: KeyboardEvent): void;
 }
 
@@ -210,6 +213,49 @@ export function bindControls(actions: ControlActions): () => void {
     requireElement<HTMLSelectElement>("#palette").addEventListener(
         "change",
         (event) => actions.setPalette((event.currentTarget as HTMLSelectElement).value),
+        { signal }
+    );
+    // Foldable setup sections: each title toggles its section, all expanded at start.
+    for (const title of document.querySelectorAll<HTMLElement>("#setup-body .control-group > .group-title")) {
+        title.setAttribute("role", "button");
+        title.tabIndex = 0;
+        title.setAttribute("aria-expanded", "true");
+
+        /** Fold or unfold the title's section and report the state to assistive technology. */
+        const toggle = () => {
+            const folded = title.parentElement?.classList.toggle("folded") ?? false;
+            title.setAttribute("aria-expanded", String(!folded));
+        };
+        title.addEventListener("click", toggle, { signal });
+        title.addEventListener(
+            "keydown",
+            (event) => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                toggle();
+            },
+            { signal }
+        );
+    }
+    requireElement<HTMLSelectElement>("#color-mode").addEventListener(
+        "change",
+        (event) => actions.setColorMode((event.currentTarget as HTMLSelectElement).value as ColorMode),
+        { signal }
+    );
+    const slice = requireElement<HTMLInputElement>("#slice"),
+        sliceLabel = requireElement<HTMLElement>("#slice-label");
+    slice.addEventListener(
+        "input",
+        () => {
+            const value = Number(slice.value);
+            sliceLabel.textContent = value >= 100 ? "All layers" : `${value}%`;
+            actions.setSlice(value / 100);
+        },
+        { signal }
+    );
+    requireElement<HTMLSelectElement>("#dof").addEventListener(
+        "change",
+        (event) => actions.setDepthOfField((event.currentTarget as HTMLSelectElement).value === "on"),
         { signal }
     );
     const fullscreen = requireElement<HTMLButtonElement>("#fullscreen");

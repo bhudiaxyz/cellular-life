@@ -255,6 +255,18 @@ decay algae when life < 2</textarea>
                         <div class="group-title"><span>05</span> VOXEL APPEARANCE</div>
                         <label>Colour palette<select id="palette"></select></label
                         ><label
+                            >Colour by<select id="color-mode">
+                                <option value="palette">Palette · material colours</option>
+                                <option value="density">Density · occupied neighbours</option>
+                                <option value="age">Age · generations survived</option>
+                            </select></label
+                        ><label class="range-label">Slice <b id="slice-label">All layers</b></label
+                        ><input id="slice" type="range" min="0" max="100" step="1" value="100" /><label
+                            >Depth of field<select id="dof">
+                                <option value="off">Off</option>
+                                <option value="on">On · blur when zoomed in (high-end GPUs)</option>
+                            </select></label
+                        ><label
                             >Compute backend<select id="compute-mode">
                                 <option value="auto">Automatic · WebGPU when supported</option>
                                 <option value="cpu">CPU fallback</option>
@@ -370,6 +382,15 @@ decay algae when life < 2</textarea>
                     <h3><span>05</span> Voxel appearance</h3>
                     <ul>
                         <li><b>Colour palette</b>: recolours cells and materials.</li>
+                        <li>
+                            <b>Colour by</b>: <i>Density</i> shades Life cells from sparse fronts to packed cores;
+                            <i>Age</i> shades them by how many generations they have survived.
+                        </li>
+                        <li><b>Slice</b>: hides layers from one side to cut into the lattice and see inside.</li>
+                        <li>
+                            <b>Depth of field</b>: softly blurs what is out of focus when you zoom in close (high-end
+                            GPUs only).
+                        </li>
                         <li>
                             <b>Compute backend</b>: <i>Automatic</i> steps Life on the GPU with WebGPU when the browser
                             supports it, otherwise on the CPU.

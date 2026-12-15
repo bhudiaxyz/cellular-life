@@ -15,7 +15,7 @@
  *
  * See also: ../state/simulation-session.ts, ../features/setup-panel.ts, ../features/splash.ts.
  */
-import { AutomataRenderer } from "../render/renderer";
+import { AutomataRenderer, type ColorMode } from "../render/renderer";
 import { WebGPUAutomata } from "../compute/gpu";
 import { detectTier, TIER_SETTINGS } from "../render/tier";
 import { drawEmblem, BootScreen } from "../features/splash";
@@ -217,11 +217,32 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
     /** Apply a named renderer palette. */
     setPalette(name: string) {
         this.getRenderer().setPalette(name);
+        this.wake();
+    }
+
+    /** Colour Life cells by palette, neighbour density or survival age. */
+    setColorMode(mode: ColorMode) {
+        this.getRenderer().setColorMode(mode);
+        this.wake();
+    }
+
+    /** Show only the given share of the lattice's layers along x (1 = all). */
+    setSlice(fraction: number) {
+        this.getRenderer().setSlice(fraction);
+        this.wake();
+    }
+
+    /** Enable or disable the close-up depth-of-field blur. */
+    setDepthOfField(on: boolean) {
+        this.getRenderer().setDepthOfField(on);
+        this.wake();
     }
 
     /** Handle global simulation shortcuts when a form control is not focused. */
     onKeydown(event: KeyboardEvent) {
-        if (!this.ready || (event.target instanceof HTMLElement && event.target.matches("input,select,textarea")))
+        // Keys a control already handled, or typed into a field or pressed on a button, aren't shortcuts.
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        if (!this.ready || event.defaultPrevented || target?.matches("input,select,textarea,button,[role='button']"))
             return;
         if (event.code === "Space") {
             event.preventDefault();

@@ -157,7 +157,9 @@ attribute. Add themes by defining the same `--theme-*` custom properties in `the
 one component, override its own tokens (`--field-*`, `--topbar-*`, `--panel-*`) for that theme. The
 top bar shows the live run: generation, occupied voxels, the last step's births / deaths and time,
 the active rule, status and compute backend. The setup panel collapses to a rail (to its header on
-phones), and the top bar's help button opens the setup guide. `features/setup-panel.ts` binds UI events and
+phones), each numbered section folds from its title (expanded by default), and the top bar's help
+button opens the setup guide. Voxel appearance adds Colour by (palette, density, age), a Slice
+through the x layers, and an optional close-up depth of field on the high tier. `features/setup-panel.ts` binds UI events and
 keyboard shortcuts. The 3D stage supports drag-to-orbit, click-to-paint, and wheel zoom. Keep labels
 accessible and insert dynamic text with `textContent`.
 
