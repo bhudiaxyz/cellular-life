@@ -270,7 +270,7 @@ export class SimulationView {
             state.simulationMode === "spatial"
                 ? (state.program?.name ?? "Spatial matter")
                 : `B${rule.birth.join(",")}/S${rule.survive.join(",")}${rule.states > 2 ? `/${rule.states}` : ""} · ${rule.name}`;
-        this.renderer.update(state.cells, state.size, state.simulationMode === "spatial");
+        this.renderer.update(state.cells, state.size, state.simulationMode === "spatial", state.generation);
     }
 
     /** Display the active computation backend and mode. */

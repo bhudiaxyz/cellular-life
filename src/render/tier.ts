@@ -37,6 +37,8 @@ export interface TierSettings {
      * edges lose their notches and the micro-voxel look is gone, so only very-low drops it.
      */
     sub: number;
+    /** Cell triangles drawn per frame before the renderer steps down a level of detail. */
+    triBudget: number;
 }
 
 const MP = 1e6;
@@ -50,6 +52,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         shadowMap: 2048,
         softShadows: true,
         sub: 3,
+        triBudget: 8e6,
     },
     "mobile-high": {
         dprCap: 2,
@@ -60,6 +63,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         shadowMap: 2048,
         softShadows: true,
         sub: 3,
+        triBudget: 3e6,
     },
     mid: {
         dprCap: 1.5,
@@ -70,6 +74,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         shadowMap: 1024,
         softShadows: true,
         sub: 3,
+        triBudget: 3e6,
     },
     low: {
         dprCap: 1,
@@ -80,6 +85,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         shadowMap: 1024,
         softShadows: false,
         sub: 3,
+        triBudget: 1.5e6,
     },
     "very-low": {
         dprCap: 1,
@@ -90,6 +96,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         shadowMap: 0,
         softShadows: false,
         sub: 1,
+        triBudget: 0.5e6,
     },
 };
 

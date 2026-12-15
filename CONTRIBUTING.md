@@ -181,7 +181,10 @@ fallback explicit and testable.
 
 The renderer chooses voxel detail by camera distance, up to the tier's finest level. The tier also
 sets the pixel-ratio cap and pixel budget, MSAA on the composer target, bloom, the shadow map size
-and softness, and the frame-rate cap. The shadow map redraws only when the cells or the LOD change. Changes to GPU
+and softness, and the frame-rate cap. The shadow map redraws only when the cells or the LOD change. Fully enclosed cells are not
+instanced, and large lattices step down a level of detail to stay within the tier's `triBudget`.
+A single forward generation animates births and deaths for up to `TRANSITION_MS`; the idle loop's
+`SETTLE_MS` keeps frames coming long enough for it to finish. Changes to GPU
 resource allocation must have a matching disposal path.
 
 The frame loop idles to save battery and heat on phones and tablets (`app/app.ts`). The scene has

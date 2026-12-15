@@ -30,7 +30,10 @@ export class WebGPUAutomata {
         const gpu = (navigator as any).gpu;
         if (!gpu) return null;
         try {
-            const adapter = await gpu.requestAdapter({ powerPreference: "high-performance" });
+            // Chrome ignores powerPreference on Windows and warns about it (crbug.com/369219127); elsewhere
+            // (dual-GPU Macs) it still picks the faster GPU.
+            const windows = /Windows/.test(navigator.userAgent);
+            const adapter = await gpu.requestAdapter(windows ? undefined : { powerPreference: "high-performance" });
             if (!adapter) return null;
             const device = await adapter.requestDevice();
             const backend = new WebGPUAutomata(device);
