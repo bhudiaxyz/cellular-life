@@ -8,6 +8,8 @@
  *   Owned by app.ts; pointer picks are routed back as lattice indices.
  *
  * Highlights
+ *   - The rule engine's microvoxels stay independent; uniform, complete 3³ blocks are rendered
+ *     as macro voxels without changing simulation or seed data.
  *   - Shares voxel meshing and materials, blooms bright cells, casts shadows onto the lattice
  *     grid, and keeps automata palettes feature-local.
  *   - Cost follows the device tier (render/tier.ts): pixel ratio and budget, MSAA, bloom, shadow
@@ -35,6 +37,7 @@ import { getPalette, getPaletteNames } from "./palettes";
 import { MAX_PHI, MIN_PHI, OrbitControls, type OrbitState } from "./orbit-controls";
 import { clamp } from "../lib/math";
 import { CELL_NEXT } from "../lib/colors";
+import { findMacroVoxelGroups, MICRO_PER_MACRO } from "../lib/voxel-scale";
 
 /** The floor grid extends this share of the lattice edge beyond each side, in whole cells. */
 const FLOOR_MARGIN = 0.75;
@@ -56,8 +59,8 @@ const FRONT_TINT = 0xffc46b,
 /** Camera fit: orbit distance per lattice edge at a landscape aspect, and the easing time. */
 const FIT_PER_CELL = 1.22,
     FIT_MS = 900;
-/** Entries per transitioning instance in `moving`: instance, x, y, z, grows, r, g, b. */
-const MOVE = 8;
+/** Entries per transitioning instance: instance, x, y, z, grows, scale, r, g, b. */
+const MOVE = 9;
 
 /**
  * How Life cells are coloured: material palette, neighbour density (a warm tint on sparse fronts),
@@ -109,6 +112,7 @@ export class AutomataRenderer {
     private palette = getPalette("Automata");
     private states: Uint8Array = new Uint8Array();
     private size = 0;
+    private macroGroupMembers: Uint8Array = new Uint8Array(0);
     private spatial = false;
     private canvas: HTMLCanvasElement;
     private resizeObserver: ResizeObserver;
@@ -300,11 +304,17 @@ export class AutomataRenderer {
     update(cells: Uint8Array, n: number, spatial = false, generation = -1) {
         const now = performance.now(),
             prev = this.states;
+        const cut = this.slice >= 1 ? n : Math.round(this.slice * n);
+        const macroGroups = findMacroVoxelGroups(cells, n, cut, spatial);
+        const macroGroupsStable =
+            this.macroGroupMembers.length === macroGroups.members.length &&
+            macroGroups.members.every((member, i) => member === this.macroGroupMembers[i]);
         const animate =
             generation === this.generation + 1 &&
             n === this.size &&
             spatial === this.spatial &&
-            prev.length === cells.length;
+            prev.length === cells.length &&
+            macroGroupsStable;
         if (this.ages.length !== cells.length || generation <= 0 || generation < this.generation)
             this.ages = new Uint16Array(cells.length);
         else if (animate)
@@ -316,13 +326,14 @@ export class AutomataRenderer {
         this.states = cells;
         this.size = n;
         this.spatial = spatial;
+        this.macroGroupMembers = macroGroups.members;
         if (n !== this.floorSize) this.fitFloor(n);
         this.fitShadow(n);
         let maxState = 2;
         if (!spatial) for (const s of cells) if (s > maxState) maxState = s;
         const offset = (n - 1) / 2,
+            positionOffset = n / 2,
             heightScale = 1 / Math.max(1, n - 1),
-            cut = this.slice >= 1 ? n : Math.round(this.slice * n),
             mode = spatial ? "palette" : this.colorMode;
 
         /** The lattice state at a coordinate; 0 outside the bounds or beyond the slice. */
@@ -337,26 +348,47 @@ export class AutomataRenderer {
                     const i = x + n * (y + n * z),
                         s = cells[i];
                     if (!s) continue;
-                    if (
-                        at(x + 1, y, z) &&
-                        at(x - 1, y, z) &&
-                        at(x, y + 1, z) &&
-                        at(x, y - 1, z) &&
-                        at(x, y, z + 1) &&
-                        at(x, y, z - 1)
-                    )
-                        continue;
+                    const macro = macroGroups.members[i] === 1;
+                    if (macro && (x % MICRO_PER_MACRO || y % MICRO_PER_MACRO || z % MICRO_PER_MACRO)) continue;
                     let around = 0;
-                    for (let dz = -1; dz <= 1; dz++)
-                        for (let dy = -1; dy <= 1; dy++)
-                            for (let dx = -1; dx <= 1; dx++)
-                                if ((dx || dy || dz) && at(x + dx, y + dy, z + dz)) around++;
+                    if (macro) {
+                        let faceNeighbours = 0;
+                        for (let v = 0; v < MICRO_PER_MACRO; v++)
+                            for (let u = 0; u < MICRO_PER_MACRO; u++) {
+                                faceNeighbours += +!!at(x - 1, y + u, z + v);
+                                faceNeighbours += +!!at(x + MICRO_PER_MACRO, y + u, z + v);
+                                faceNeighbours += +!!at(x + u, y - 1, z + v);
+                                faceNeighbours += +!!at(x + u, y + MICRO_PER_MACRO, z + v);
+                                faceNeighbours += +!!at(x + u, y + v, z - 1);
+                                faceNeighbours += +!!at(x + u, y + v, z + MICRO_PER_MACRO);
+                            }
+                        if (faceNeighbours === 6 * MICRO_PER_MACRO ** 2) continue;
+                        around = Math.round((faceNeighbours / (6 * MICRO_PER_MACRO ** 2)) * 26);
+                    } else {
+                        if (
+                            at(x + 1, y, z) &&
+                            at(x - 1, y, z) &&
+                            at(x, y + 1, z) &&
+                            at(x, y - 1, z) &&
+                            at(x, y, z + 1) &&
+                            at(x, y, z - 1)
+                        )
+                            continue;
+                        for (let dz = -1; dz <= 1; dz++)
+                            for (let dy = -1; dy <= 1; dy++)
+                                for (let dx = -1; dx <= 1; dx++)
+                                    if ((dx || dy || dz) && at(x + dx, y + dy, z + dz)) around++;
+                    }
                     // Decay age: 1 just after dying, 0 at the last decay state.
                     const decaying = s > 1 && !spatial,
                         age = decaying ? (s - 2) / Math.max(1, maxState - 2) : 1;
                     const scale = s > 1 ? (spatial ? 0.88 : 0.66 + 0.22 * age) : 1;
-                    this.dummy.position.set(x - offset, y - offset, z - offset);
-                    this.dummy.scale.setScalar(scale);
+                    const unitScale = macro ? 1 : 1 / MICRO_PER_MACRO,
+                        worldX = (x - positionOffset) / MICRO_PER_MACRO,
+                        worldY = (y - positionOffset) / MICRO_PER_MACRO,
+                        worldZ = (z - positionOffset) / MICRO_PER_MACRO;
+                    this.dummy.position.set(worldX, worldY, worldZ);
+                    this.dummy.scale.setScalar(scale * unitScale);
                     this.dummy.updateMatrix();
                     this.mesh.setMatrixAt(count, this.dummy.matrix);
                     this.cellIndices[count] = i;
@@ -374,10 +406,10 @@ export class AutomataRenderer {
                         // Blue (isolated) through green to red (packed).
                         this.color.setHSL(0.66 * (1 - around / 26), 0.7, 0.55);
                     else if (s === 1 && (mode === "radial" || mode === "layer")) {
-                        const r = Math.hypot(x - offset, y - offset, z - offset);
+                        const r = Math.hypot(x - offset, y - offset, z - offset) / MICRO_PER_MACRO;
                         this.color.setHSL(
                             mode === "radial"
-                                ? 0.75 * (1 - Math.min(r / Math.max(1, offset), 1))
+                                ? 0.75 * (1 - Math.min(r / Math.max(1, offset / MICRO_PER_MACRO), 1))
                                 : (Math.floor(r / LAYER_CELLS) * LAYER_HUE) % 1,
                             0.65,
                             0.55
@@ -386,13 +418,13 @@ export class AutomataRenderer {
                     this.color.multiplyScalar(tone);
                     if (animate && s === 1 && prev[i] !== 1) {
                         const { r, g, b } = this.color;
-                        this.moving.push(count, x - offset, y - offset, z - offset, 1, r, g, b);
+                        this.moving.push(count, worldX, worldY, worldZ, 1, unitScale, r, g, b);
                         this.color.multiplyScalar(NEWBORN_GLOW);
                     }
                     this.mesh.setColorAt(count, this.color);
                     count++;
                     if (decaying) {
-                        this.dummy.scale.setScalar(scale * 1.27);
+                        this.dummy.scale.setScalar(scale * 1.27 * unitScale);
                         this.dummy.updateMatrix();
                         this.decayMesh.setMatrixAt(glowCount, this.dummy.matrix);
                         this.color.setHex(this.palette[4] ?? 0xffc078).multiplyScalar(0.4 + 0.6 * age);
@@ -412,14 +444,24 @@ export class AutomataRenderer {
                 this.cellIndices[count] = -1;
                 this.color.setHex(this.palette[0]).multiplyScalar(0.82 + 0.14 * y * heightScale);
                 this.mesh.setColorAt(count, this.color);
-                this.moving.push(count++, x - offset, y - offset, z - offset, 0, 0, 0, 0);
+                this.moving.push(
+                    count++,
+                    (x - positionOffset) / MICRO_PER_MACRO,
+                    (y - positionOffset) / MICRO_PER_MACRO,
+                    (z - positionOffset) / MICRO_PER_MACRO,
+                    0,
+                    1 / MICRO_PER_MACRO,
+                    0,
+                    0,
+                    0
+                );
             }
         if (this.moving.length / MOVE > TRANSITION_MAX || this.transitionMs < 30) {
             // Too many changes, or generations too fast to see: draw the new generation directly.
             for (let k = 0; k < this.moving.length; k += MOVE) {
                 const m = this.moving;
                 if (!m[k + 4]) count--;
-                else this.mesh.setColorAt(m[k], this.color.setRGB(m[k + 5], m[k + 6], m[k + 7]));
+                else this.mesh.setColorAt(m[k], this.color.setRGB(m[k + 6], m[k + 7], m[k + 8]));
             }
             this.moving.length = 0;
         }
@@ -438,7 +480,7 @@ export class AutomataRenderer {
     render() {
         this.updateCamera();
         const radius = this.controls.radius;
-        let lod = Math.min(radius > 105 ? 0 : radius > 48 ? 1 : 2, this.maxLod);
+        let lod = Math.min(radius > 35 ? 0 : radius > 16 ? 1 : 2, this.maxLod);
         // Big lattices step down a level of detail to stay within the tier's triangle budget.
         while (lod > 0 && this.mesh.count * this.lodTris[lod] > this.tier.triBudget) lod--;
         const now = performance.now();
@@ -450,12 +492,12 @@ export class AutomataRenderer {
         }
         if (this.bokeh) {
             // Close-up only: focus on the orbit target, so the near and far cells soften.
-            this.bokeh.enabled = this.depthOfField && radius < Math.max(this.size, 12) * 1.15;
+            this.bokeh.enabled = this.depthOfField && radius < Math.max(this.size / MICRO_PER_MACRO, 4) * 1.15;
             (this.bokeh.uniforms as Record<string, THREE.IUniform>).focus.value = radius;
             (this.bokeh.uniforms as Record<string, THREE.IUniform>).aspect.value = this.camera.aspect;
         }
         // Fog scales with the view depth, so any lattice size fades at the back by a similar share.
-        (this.scene.fog as THREE.FogExp2).density = FOG_DEPTH / (radius + Math.max(this.size, 12));
+        (this.scene.fog as THREE.FogExp2).density = FOG_DEPTH / (radius + Math.max(this.size / MICRO_PER_MACRO, 4));
         if (lod !== this.activeLod) {
             this.mesh.geometry = this.lodGeometry[lod];
             this.decayMesh.geometry = this.lodGeometry[lod];
@@ -486,7 +528,7 @@ export class AutomataRenderer {
     fly(steps: number) {
         this.updateCamera();
         this.camera.getWorldDirection(this.panRight);
-        const reach = Math.max(this.size, 12);
+        const reach = Math.max(this.size / MICRO_PER_MACRO, 4);
         this.controls.target
             .addScaledVector(this.panRight, steps * Math.max(1, reach * FLY_SHARE))
             .clampScalar(-reach, reach);
@@ -516,7 +558,7 @@ export class AutomataRenderer {
         this.panUp.setFromMatrixColumn(this.camera.matrixWorld, 1);
         const target = this.controls.target;
         target.addScaledVector(this.panRight, -dx * perPixel).addScaledVector(this.panUp, dy * perPixel);
-        const reach = Math.max(this.size, 12);
+        const reach = Math.max(this.size / MICRO_PER_MACRO, 4);
         target.clampScalar(-reach, reach);
     }
 
@@ -567,7 +609,7 @@ export class AutomataRenderer {
         for (const g of this.lodGeometry) g.dispose();
     }
 
-    /** Animate births (growing in) and deaths (shrinking away); the last frame drops the dying instances. */
+    /** Animate micro-cell births and deaths; the last frame drops the dying instances. */
     private animateTransition(now: number) {
         const t = clamp((now - this.transitionAt) / this.transitionMs, 0, 1),
             eased = 1 - (1 - t) * (1 - t),
@@ -575,11 +617,11 @@ export class AutomataRenderer {
         const glow = 1 + (NEWBORN_GLOW - 1) * (1 - eased);
         for (let k = 0; k < m.length; k += MOVE) {
             this.dummy.position.set(m[k + 1], m[k + 2], m[k + 3]);
-            this.dummy.scale.setScalar(Math.max(m[k + 4] ? 0.45 + 0.55 * eased : 1 - eased, 1e-4));
+            this.dummy.scale.setScalar(Math.max((m[k + 4] ? 0.45 + 0.55 * eased : 1 - eased) * m[k + 5], 1e-4));
             this.dummy.updateMatrix();
             this.mesh.setMatrixAt(m[k], this.dummy.matrix);
             if (m[k + 4])
-                this.mesh.setColorAt(m[k], this.color.setRGB(m[k + 5], m[k + 6], m[k + 7]).multiplyScalar(glow));
+                this.mesh.setColorAt(m[k], this.color.setRGB(m[k + 6], m[k + 7], m[k + 8]).multiplyScalar(glow));
         }
         this.mesh.instanceMatrix.needsUpdate = true;
         if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
@@ -589,21 +631,21 @@ export class AutomataRenderer {
         this.renderer.shadowMap.needsUpdate = true;
     }
 
-    /** Rebuild the floor grid with one line per cell boundary, and size the shadow floor to match. */
+    /** Rebuild the macro-scale floor grid and size the shadow floor to match. */
     private fitFloor(n: number) {
         const first = !this.floorSize;
         this.floorSize = n;
+        const macroSize = n / MICRO_PER_MACRO;
         // Narrow (portrait) views back off so the lattice fits the width too.
-        this.fitRadius = clamp(FIT_PER_CELL * n * Math.max(1, 1.4 / (this.camera.aspect || 1)), 8, 240);
+        this.fitRadius = clamp(FIT_PER_CELL * macroSize * Math.max(1, 1.4 / (this.camera.aspect || 1)), 8, 240);
         if (first) this.controls.radius = this.fitRadius;
         else this.fitAt = performance.now();
-        const cells = n + 2 * Math.round(n * FLOOR_MARGIN);
+        const cells = Math.ceil(macroSize + 2 * Math.round(macroSize * FLOOR_MARGIN));
         this.scene.remove(this.grid);
         this.grid.geometry.dispose();
         (this.grid.material as THREE.Material).dispose();
         this.grid = new THREE.GridHelper(cells, cells, 0x2e4960, 0x1c3144);
-        // n is even (the size slider steps by 4), so lines fall on cell faces at -n/2 + k.
-        this.grid.position.y = -n / 2 - 0.02;
+        this.grid.position.y = -macroSize / 2 - 0.02;
         this.scene.add(this.grid);
         this.shadowPlane.scale.set(cells, cells, 1);
         this.shadowPlane.position.y = this.grid.position.y - 0.02;
@@ -613,11 +655,11 @@ export class AutomataRenderer {
         }
     }
 
-    /** Fit the key light's shadow camera to an n³ lattice, so shadow texels stay close to voxel size. */
+    /** Fit the key light's shadow camera to the macro-scale lattice and floor. */
     private fitShadow(n: number) {
         if (n === this.shadowSize) return;
         this.shadowSize = n;
-        const radius = n * (Math.sqrt(3) / 2) * SHADOW_MARGIN,
+        const radius = (n / MICRO_PER_MACRO) * (Math.sqrt(3) / 2) * SHADOW_MARGIN,
             cam = this.key.shadow.camera;
         this.key.position.copy(KEY_DIRECTION).multiplyScalar(radius * 2);
         cam.left = cam.bottom = -radius;

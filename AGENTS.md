@@ -24,7 +24,7 @@ and `sim/` stay pure (no DOM, storage, network or timers). `npm run layers` enfo
 
 | Layer                 | May import                  | Contents                                                                                                                    |
 | --------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 1 `lib/`              | —                           | `math.ts` (keep as-is), `noise.ts`, `colors.ts` (named colours, biome palettes, hex helpers)                                |
+| 1 `lib/`              | —                           | `math.ts` (keep as-is), `noise.ts`, `colors.ts` (named colours, biome palettes, hex helpers), `voxel-scale.ts`              |
 | 2 `sim/`              | lib                         | rules, Life stepping, seeds, spatial matter, the rule language, reactions, the chunked world                                |
 | 3 `compute/`          | lib, sim                    | `gpu.ts`, the optional WebGPU Life backend                                                                                  |
 | 4 `state/`            | lib, sim, compute           | `simulation-session.ts`: simulation state, no DOM                                                                           |
@@ -60,6 +60,9 @@ and `sim/` stay pure (no DOM, storage, network or timers). `npm run layers` enfo
   separately.
 - Validate imported seed data before changing session state. Never evaluate user-authored code.
 - Use the existing voxel mesher (`src/render/voxel.ts`) for voxel geometry.
+- Life and spatial rules run on individual microvoxels; `lib/voxel-scale.ts` groups complete 3³
+  blocks of living cells or one shared spatial material for display only. Do not merge those blocks
+  in simulation state.
 - Use `textContent` for dynamic labels and escape values when generating standalone HTML.
 - Keep imports one-way; use `import type` for type-only dependencies.
 - Reuse existing rule, color, palette, and geometry helpers instead of duplicating constants.

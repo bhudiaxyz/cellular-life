@@ -51,7 +51,7 @@ Eight layers; each imports only from the layers before it (enforced by `npm run 
 `sim/` are pure: no DOM, storage, network or timers.
 
 ```text
-src/lib/          1  pure helpers: math.ts, noise.ts, colors.ts (named colours, biome palettes)
+src/lib/          1  pure helpers: math.ts, noise.ts, colors.ts, voxel-scale.ts (micro/macro grouping)
 src/sim/          2  pure automata: rules, life (Life stepping), seeds, spatial (sand / water),
                      rule-language, advanced-spatial, reactions, world (sparse chunked world)
 src/compute/      3  gpu.ts, the optional WebGPU Life backend
@@ -72,7 +72,7 @@ src/styles/          app.css, theme.css (tokens), form-controls.css, topbar.css,
 
 ## 4. Lattice and rules
 
-The bounded lattice is a flat `Uint8Array` of `size ** 3` cells. The index is
+The bounded lattice is a flat `Uint8Array` of `size ** 3` microvoxels. The index is
 `x + size * (y + size * z)`. State `0` is empty and `1` is living matter. In Life mode, values
 above `1` represent refractory decay; in spatial mode, the values identify materials.
 
@@ -116,7 +116,8 @@ contains dimensions, cell values, and a rule name; optional fields preserve the 
 neighborhood, boundaries, masks, and rule configuration.
 
 Imports are untrusted input. Validate the version, lattice dimensions, cell count, cell states, and
-custom offsets before the session changes. Current imports accept sizes from `8` through `64`;
+custom offsets before the session changes. Seed dimensions count microvoxels, and imported cells
+continue to evolve independently; macro grouping is render-only. Current imports accept sizes from `8` through `64`;
 the interface's size control uses its own supported steps.
 
 `src/store/seed-files.ts` handles JSON import/export, the self-contained HTML export, Save PNG and
@@ -136,8 +137,10 @@ raycasting, and resource disposal. Living cells cast soft directional shadows on
 receiver just below the grid lines. `OrbitControls` owns pointer and wheel listeners. Picking
 returns a lattice index to the app; the session owns the resulting state change.
 
-Rendering reads the current lattice and does not advance or mutate simulation rules. Keep DOM
-queries and simulation logic out of renderer frame work.
+Rendering reads the current lattice and does not advance or mutate simulation rules. A complete
+3³ block of live Life cells, or of one spatial material, is drawn as one macro voxel; its 27
+microvoxels remain independent in the simulation and seed data. Slices that cut through a block
+show its microvoxels instead. Keep DOM queries and simulation logic out of renderer frame work.
 
 ## 9. Voxel geometry and palettes
 

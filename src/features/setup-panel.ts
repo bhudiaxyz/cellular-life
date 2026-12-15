@@ -22,6 +22,7 @@ import { showMessageDialog } from "../components/message-dialog";
 import type { AutomataRenderer, ColorMode } from "../render/renderer";
 import { population } from "../sim/life";
 import type { SimulationState } from "../state/simulation-session";
+import { MICRO_PER_MACRO } from "../lib/voxel-scale";
 
 export interface ControlActions {
     toggleRun(): void;
@@ -184,7 +185,12 @@ export function bindControls(actions: ControlActions): () => void {
 
     const size = requireElement<HTMLInputElement>("#size"),
         sizeLabel = requireElement<HTMLElement>("#size-label");
-    size.addEventListener("input", () => (sizeLabel.textContent = `${size.value}³`), { signal });
+    size.addEventListener(
+        "input",
+        () =>
+            (sizeLabel.textContent = `${size.value}³ micro · ${Math.floor(Number(size.value) / MICRO_PER_MACRO)}³ macro`),
+        { signal }
+    );
     size.addEventListener("change", () => actions.setSize(Number(size.value)), { signal });
     const speed = requireElement<HTMLInputElement>("#speed"),
         speedLabel = requireElement<HTMLElement>("#speed-label");
@@ -351,10 +357,11 @@ export class SimulationView {
         requireElement<HTMLInputElement>("#states").value = String(rule.states);
     }
 
-    /** Update the size input and its cubic-lattice label. */
+    /** Update the micro-lattice input and its visual macro-scale label. */
     setSize(size: number) {
         requireElement<HTMLInputElement>("#size").value = String(size);
-        requireElement<HTMLElement>("#size-label").textContent = `${size}³`;
+        requireElement<HTMLElement>("#size-label").textContent =
+            `${size}³ micro · ${Math.floor(size / MICRO_PER_MACRO)}³ macro`;
     }
 
     /** List a user preset in the rule and rule-stack selectors (before Custom), once. */

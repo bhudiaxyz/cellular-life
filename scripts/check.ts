@@ -19,6 +19,7 @@ import { classifyGpu, TIER_SETTINGS } from "../src/render/tier.ts";
 import { PRESETS } from "../src/sim/rules.ts";
 import { decodeRuleLink, encodeRuleLink } from "../src/store/rule-link.ts";
 import { parseUserPresets } from "../src/store/user-presets.ts";
+import { findMacroVoxelGroups, MICRO_PER_MACRO } from "../src/lib/voxel-scale.ts";
 
 let failed = 0;
 
@@ -57,6 +58,36 @@ try {
     invalidSeedRejected = true;
 }
 ok(invalidSeedRejected, "seed: invalid cell states are rejected");
+
+// Macro voxels are a rendering aggregation only: full uniform 3³ blocks group, while partial,
+// mixed-state and slice-truncated blocks stay as independently simulated micro cells.
+{
+    const size = MICRO_PER_MACRO * 2,
+        cells = new Uint8Array(size ** 3);
+    for (let z = 0; z < MICRO_PER_MACRO; z++)
+        for (let y = 0; y < MICRO_PER_MACRO; y++)
+            for (let x = 0; x < MICRO_PER_MACRO; x++) cells[index3(x, y, z, size)] = 1;
+    const full = findMacroVoxelGroups(cells, size);
+    ok(full.count === 1 && count(full.members, 1) === MICRO_PER_MACRO ** 3, "voxels: full uniform micro block groups");
+    cells[index3(1, 1, 1, size)] = 0;
+    ok(findMacroVoxelGroups(cells, size).count === 0, "voxels: partial block remains micro");
+    cells[index3(1, 1, 1, size)] = 2;
+    ok(findMacroVoxelGroups(cells, size).count === 0, "voxels: mixed-state block remains micro");
+    ok(
+        findMacroVoxelGroups(cells, size, size, true).count === 0,
+        "voxels: spatial materials with mixed types remain micro"
+    );
+    cells.fill(2);
+    ok(
+        findMacroVoxelGroups(cells, size).count === 0 && findMacroVoxelGroups(cells, size, size, true).count === 8,
+        "voxels: live-life groups and uniform spatial materials use their own promotion rules"
+    );
+    cells.fill(1);
+    ok(
+        findMacroVoxelGroups(cells, size, MICRO_PER_MACRO - 1).count === 0,
+        "voxels: slice-truncated block remains micro"
+    );
+}
 
 // A dead cell with five Moore neighbours is born; the input generation stays untouched.
 {
