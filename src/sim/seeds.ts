@@ -6,6 +6,7 @@
  *
  * Highlights
  *   - Generated seeds warm the sparse index used by the Life stepper.
+ *   - Macro-cluster seeds provide complete 3³ cores with scattered microvoxel attachments.
  *
  * Usage
  *   Called by SimulationSession and ../store/seed-files.ts.
@@ -16,7 +17,10 @@ import { rng } from "../lib/math";
 import { index3, prepareSparseIndex } from "./life";
 import type { NeighbourOffset, Neighbourhood, Rule } from "./rules";
 
-export type SeedKind = "random" | "sphere" | "shell" | "noise" | "cross" | "sand" | "water" | "box";
+/** Micro cells along each edge of a macro block used by clustered seeds and rendering. */
+export const MICRO_PER_MACRO = 3;
+
+export type SeedKind = "random" | "sphere" | "shell" | "noise" | "cross" | "sand" | "water" | "box" | "macro-clusters";
 
 export interface SeedData {
     programSource?: string;
@@ -36,7 +40,8 @@ export interface SeedData {
 
 /**
  * Generate a deterministic lattice for the selected seed pattern and parameters. "box" fills a
- * centred cube of half-edge `boxRadius` cells at `density` (the presets' own seeds).
+ * centred cube of half-edge `boxRadius` cells at `density`; "macro-clusters" adds full 3³ cores
+ * with a sparse one-cell fringe.
  */
 export function makeSeed(
     size: number,
@@ -49,6 +54,59 @@ export function makeSeed(
     const rand = rng(seed);
     const c = (size - 1) / 2,
         radius = size * 0.34;
+    if (kind === "macro-clusters") {
+        const blockCount = Math.floor(size / MICRO_PER_MACRO),
+            coreChance = Math.max(0, Math.min(1, density * 2.8)),
+            attachmentChance = Math.max(0, Math.min(1, density * 0.55)),
+            coreBlocks: [number, number, number][] = [];
+        for (let bz = 0; bz < blockCount; bz++)
+            for (let by = 0; by < blockCount; by++)
+                for (let bx = 0; bx < blockCount; bx++) {
+                    const x = bx * MICRO_PER_MACRO + (MICRO_PER_MACRO - 1) / 2,
+                        y = by * MICRO_PER_MACRO + (MICRO_PER_MACRO - 1) / 2,
+                        z = bz * MICRO_PER_MACRO + (MICRO_PER_MACRO - 1) / 2,
+                        d = Math.hypot(x - c, y - c, z - c) / radius;
+                    if (d >= 0.72 || rand() >= coreChance) continue;
+                    coreBlocks.push([bx, by, bz]);
+                    for (let dz = 0; dz < MICRO_PER_MACRO; dz++)
+                        for (let dy = 0; dy < MICRO_PER_MACRO; dy++)
+                            for (let dx = 0; dx < MICRO_PER_MACRO; dx++)
+                                cells[
+                                    index3(
+                                        bx * MICRO_PER_MACRO + dx,
+                                        by * MICRO_PER_MACRO + dy,
+                                        bz * MICRO_PER_MACRO + dz,
+                                        size
+                                    )
+                                ] = 1;
+                }
+
+        const cores = cells.slice(),
+            fringe = new Uint8Array(cells.length);
+        for (const [bx, by, bz] of coreBlocks)
+            for (let dz = 0; dz < MICRO_PER_MACRO; dz++)
+                for (let dy = 0; dy < MICRO_PER_MACRO; dy++)
+                    for (let dx = 0; dx < MICRO_PER_MACRO; dx++) {
+                        const x = bx * MICRO_PER_MACRO + dx,
+                            y = by * MICRO_PER_MACRO + dy,
+                            z = bz * MICRO_PER_MACRO + dz;
+                        for (let fz = -1; fz <= 1; fz++)
+                            for (let fy = -1; fy <= 1; fy++)
+                                for (let fx = -1; fx <= 1; fx++) {
+                                    if (!fx && !fy && !fz) continue;
+                                    const X = x + fx,
+                                        Y = y + fy,
+                                        Z = z + fz;
+                                    if (X < 0 || Y < 0 || Z < 0 || X >= size || Y >= size || Z >= size) continue;
+                                    const i = index3(X, Y, Z, size);
+                                    if (!cores[i]) fringe[i] = 1;
+                                }
+                    }
+        for (let i = 0; i < cells.length; i++) if (fringe[i] && rand() < attachmentChance) cells[i] = 1;
+        prepareSparseIndex(cells);
+        return cells;
+    }
+
     for (let z = 0; z < size; z++)
         for (let y = 0; y < size; y++)
             for (let x = 0; x < size; x++) {

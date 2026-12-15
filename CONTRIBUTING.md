@@ -51,16 +51,17 @@ Eight layers; each imports only from the layers before it (enforced by `npm run 
 `sim/` are pure: no DOM, storage, network or timers.
 
 ```text
-src/lib/          1  pure helpers: math.ts, noise.ts, colors.ts, voxel-scale.ts (micro/macro grouping)
-src/sim/          2  pure automata: rules, life (Life stepping), seeds, spatial (sand / water),
+src/lib/          1  pure helpers: math.ts, noise.ts, colors.ts
+src/sim/          2  pure automata: rules, life (Life stepping), seeds (shared micro/macro scale),
+                     spatial (sand / water),
                      rule-language, advanced-spatial, reactions, world (sparse chunked world)
 src/compute/      3  gpu.ts, the optional WebGPU Life backend
 src/state/        4  simulation-session.ts: simulation state and stepping, no DOM
 src/components/   5  generic UI: dom.ts (element lookup, full screen), message-dialog.ts
 src/store/        6  load / save: seed-files.ts (seed JSON, standalone HTML, PNG, Copy link),
                      rule-link.ts (share-link URL hash), user-presets.ts (presets in localStorage)
-src/render/       7  three.js: renderer.ts, voxel.ts (micro-voxel mesher), orbit-controls.ts,
-                     palettes.ts, tier.ts (GPU tier detection and quality settings)
+src/render/       7  three.js: renderer.ts, voxel-scale.ts (visual grouping), voxel.ts (mesher),
+                     orbit-controls.ts, palettes.ts, tier.ts (GPU tier detection and quality settings)
 src/features/     8  setup-panel.ts (panel / top-bar bindings and view), splash.ts (boot stages
                      and the voxel emblem)
 src/app/app.ts    8  composition root; src/main.ts is the browser entry

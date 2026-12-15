@@ -1,25 +1,23 @@
 /**
- * Voxel scale helpers.
+ * Visual grouping of microvoxels into macro voxels.
  *
  * Purpose
- *   Describe how fine simulation cells group into coarser visual voxels.
+ *   Identify complete uniform 3³ blocks for coarser rendering without changing simulation data.
  *
  * Usage
- *   The renderer groups complete micro blocks without changing the simulation lattice.
+ *   AutomataRenderer uses this helper to build macro-sized instances.
  *
  * Highlights
- *   - A macro voxel is visual-only: Life needs 27 live cells, while spatial matter needs one
- *     uniform material filling the 3³ micro block.
+ *   - Life groups require 27 live cells; spatial groups require one material filling the block.
  *
- * See also: ../render/renderer.ts, math.ts.
+ * See also: renderer.ts, ../sim/seeds.ts.
  */
-/** Micro cells along each edge of one macro voxel. */
-export const MICRO_PER_MACRO = 3;
+import { MICRO_PER_MACRO } from "../sim/seeds";
 
 export interface MacroVoxelGroups {
     /** Marks each micro cell that belongs to a complete macro voxel. */
     members: Uint8Array;
-    /** Number of complete macro voxels in the visible lattice. */
+    /** Number of complete macro voxels within the requested x-slice. */
     count: number;
 }
 

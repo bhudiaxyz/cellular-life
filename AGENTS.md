@@ -24,13 +24,13 @@ and `sim/` stay pure (no DOM, storage, network or timers). `npm run layers` enfo
 
 | Layer                 | May import                  | Contents                                                                                                                    |
 | --------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 1 `lib/`              | —                           | `math.ts` (keep as-is), `noise.ts`, `colors.ts` (named colours, biome palettes, hex helpers), `voxel-scale.ts`              |
-| 2 `sim/`              | lib                         | rules, Life stepping, seeds, spatial matter, the rule language, reactions, the chunked world                                |
+| 1 `lib/`              | —                           | `math.ts` (keep as-is), `noise.ts`, `colors.ts` (named colours, biome palettes, hex helpers)                                |
+| 2 `sim/`              | lib                         | rules, Life stepping, seeds (including the shared micro/macro block scale), spatial matter, rule language, reactions, world |
 | 3 `compute/`          | lib, sim                    | `gpu.ts`, the optional WebGPU Life backend                                                                                  |
 | 4 `state/`            | lib, sim, compute           | `simulation-session.ts`: simulation state, no DOM                                                                           |
 | 5 `components/`       | lib                         | generic UI: `dom.ts` (element lookup, full screen), `message-dialog.ts`                                                     |
 | 6 `store/`            | lib, sim, components        | load / save: `seed-files.ts` (seed JSON, HTML, PNG, Copy link), `rule-link.ts` (URL hash), `user-presets.ts` (localStorage) |
-| 7 `render/`           | lib, sim, state, components | three.js: `renderer.ts`, `voxel.ts`, `orbit-controls.ts`, `palettes.ts`, `tier.ts` (device GPU tiers)                       |
+| 7 `render/`           | lib, sim, state, components | three.js: `renderer.ts`, `voxel-scale.ts` (visual grouping), `voxel.ts`, `orbit-controls.ts`, `palettes.ts`, `tier.ts`      |
 | 8 `features/`, `app/` | all earlier layers          | `setup-panel.ts` (controls + top-bar view), `splash.ts` (boot stages + emblem); `app/app.ts` wires them                     |
 
 - Put new code in the earliest layer that can hold it; keep files small but don't split a module
@@ -60,9 +60,9 @@ and `sim/` stay pure (no DOM, storage, network or timers). `npm run layers` enfo
   separately.
 - Validate imported seed data before changing session state. Never evaluate user-authored code.
 - Use the existing voxel mesher (`src/render/voxel.ts`) for voxel geometry.
-- Life and spatial rules run on individual microvoxels; `lib/voxel-scale.ts` groups complete 3³
-  blocks of living cells or one shared spatial material for display only. Do not merge those blocks
-  in simulation state.
+- Life and spatial rules run on individual microvoxels; `render/voxel-scale.ts` groups complete 3³
+  blocks of living cells or one shared spatial material for display only. The shared block scale
+  constant lives with seed generation in `sim/seeds.ts`; do not merge groups in simulation state.
 - Use `textContent` for dynamic labels and escape values when generating standalone HTML.
 - Keep imports one-way; use `import type` for type-only dependencies.
 - Reuse existing rule, color, palette, and geometry helpers instead of duplicating constants.

@@ -16,13 +16,12 @@
  */
 import { PRESETS, type Neighbourhood, type NeighbourOffset, type Rule } from "../sim/rules";
 import { EXAMPLE_PROGRAM } from "../sim/rule-language";
-import type { SeedData, SeedKind } from "../sim/seeds";
+import { MICRO_PER_MACRO, type SeedData, type SeedKind } from "../sim/seeds";
 import { canFullscreen, toggleFullscreen, requireElement } from "../components/dom";
 import { showMessageDialog } from "../components/message-dialog";
 import type { AutomataRenderer, ColorMode } from "../render/renderer";
 import { population } from "../sim/life";
 import type { SimulationState } from "../state/simulation-session";
-import { MICRO_PER_MACRO } from "../lib/voxel-scale";
 
 export interface ControlActions {
     toggleRun(): void;
@@ -66,7 +65,7 @@ function isNeighbourOffset(values: number[]): values is NeighbourOffset {
 
 /** Narrow a select value to one of the supported seed generators. */
 function isSeedKind(value: string): value is SeedKind {
-    return ["random", "sphere", "shell", "noise", "cross", "sand", "water", "box"].includes(value);
+    return ["random", "sphere", "shell", "noise", "cross", "sand", "water", "box", "macro-clusters"].includes(value);
 }
 
 /** Narrow a pan button's data-pan value to a supported direction. */
@@ -188,7 +187,7 @@ export function bindControls(actions: ControlActions): () => void {
     size.addEventListener(
         "input",
         () =>
-            (sizeLabel.textContent = `${size.value}³ micro · ${Math.floor(Number(size.value) / MICRO_PER_MACRO)}³ macro`),
+            (sizeLabel.textContent = `${size.value}³ micro · up to ${Math.floor(Number(size.value) / MICRO_PER_MACRO)}³ macro`),
         { signal }
     );
     size.addEventListener("change", () => actions.setSize(Number(size.value)), { signal });
@@ -318,7 +317,18 @@ export class SimulationView {
     /** Project current simulation statistics and cells into the visible interface. */
     update(state: Readonly<SimulationState>) {
         const stats = population(state.cells, state.simulationMode === "spatial");
+        const macroCount = this.renderer.update(
+            state.cells,
+            state.size,
+            state.simulationMode === "spatial",
+            state.generation
+        );
+        const individualMicroCount = stats.occupied - macroCount * MICRO_PER_MACRO ** 3;
         requireElement<HTMLElement>("#alive").textContent = stats.occupied.toLocaleString();
+        requireElement<HTMLElement>("#voxel-counts").textContent =
+            `Full lattice: ${macroCount.toLocaleString()} macro voxels ` +
+            `(${(macroCount * MICRO_PER_MACRO ** 3).toLocaleString()} microvoxels) · ` +
+            `${individualMicroCount.toLocaleString()} individual microvoxels.`;
         requireElement<HTMLElement>("#generation").textContent = String(state.generation);
         requireElement<HTMLElement>("#status").textContent = state.running
             ? "Running"
@@ -338,7 +348,6 @@ export class SimulationView {
             state.simulationMode === "spatial"
                 ? (state.program?.name ?? "Spatial matter")
                 : `B${rule.birth.join(",")}/S${rule.survive.join(",")}${rule.states > 2 ? `/${rule.states}` : ""} · ${rule.name}`;
-        this.renderer.update(state.cells, state.size, state.simulationMode === "spatial", state.generation);
     }
 
     /** Display the active computation backend and mode. */
@@ -361,7 +370,7 @@ export class SimulationView {
     setSize(size: number) {
         requireElement<HTMLInputElement>("#size").value = String(size);
         requireElement<HTMLElement>("#size-label").textContent =
-            `${size}³ micro · ${Math.floor(size / MICRO_PER_MACRO)}³ macro`;
+            `${size}³ micro · up to ${Math.floor(size / MICRO_PER_MACRO)}³ macro`;
     }
 
     /** List a user preset in the rule and rule-stack selectors (before Custom), once. */

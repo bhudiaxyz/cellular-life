@@ -9,7 +9,7 @@
 import { ChunkedVoxelWorld, tickChunkedWorld } from "../src/sim/world.ts";
 import { step, index3, generationChange } from "../src/sim/life.ts";
 import { stepSpatial } from "../src/sim/spatial.ts";
-import { makeSeed, importSeed } from "../src/sim/seeds.ts";
+import { makeSeed, importSeed, MICRO_PER_MACRO } from "../src/sim/seeds.ts";
 import { stepProgram } from "../src/sim/advanced-spatial.ts";
 import { parseRuleProgram, EXAMPLE_PROGRAM, toLifeRule } from "../src/sim/rule-language.ts";
 import { MATERIAL_ID } from "../src/sim/reactions.ts";
@@ -19,7 +19,7 @@ import { classifyGpu, TIER_SETTINGS } from "../src/render/tier.ts";
 import { PRESETS } from "../src/sim/rules.ts";
 import { decodeRuleLink, encodeRuleLink } from "../src/store/rule-link.ts";
 import { parseUserPresets } from "../src/store/user-presets.ts";
-import { findMacroVoxelGroups, MICRO_PER_MACRO } from "../src/lib/voxel-scale.ts";
+import { findMacroVoxelGroups } from "../src/render/voxel-scale.ts";
 
 let failed = 0;
 
@@ -86,6 +86,18 @@ ok(invalidSeedRejected, "seed: invalid cell states are rejected");
     ok(
         findMacroVoxelGroups(cells, size, MICRO_PER_MACRO - 1).count === 0,
         "voxels: slice-truncated block remains micro"
+    );
+}
+
+// The macro-cluster seed supplies complete renderable cores plus independently represented fringe
+// microvoxels without changing the simulation lattice.
+{
+    const seed = makeSeed(36, "macro-clusters", 0.22, 42),
+        groups = findMacroVoxelGroups(seed, 36),
+        individual = count(seed, 1) - groups.count * MICRO_PER_MACRO ** 3;
+    ok(
+        same(seed, makeSeed(36, "macro-clusters", 0.22, 42)) && groups.count > 0 && individual > 0,
+        "seed: macro clusters are deterministic and include full cores with micro attachments"
     );
 }
 

@@ -160,10 +160,12 @@
                                 <option value="sand">Sand pile</option>
                                 <option value="water">Water volume</option>
                                 <option value="box">Centred box · preset seed</option>
+                                <option value="macro-clusters">Macro clusters · 3³ cores</option>
                             </select></label
-                        ><label class="range-label">Micro-voxel lattice <b id="size-label">36³ micro · 12³ macro</b></label
+                        ><label class="range-label">Micro-voxel lattice <b id="size-label">36³ micro · up to 12³ macro</b></label
                         ><input id="size" type="range" min="12" max="64" step="4" value="36" />
                         <div class="range-ends"><span>12³ micro · Fast</span><span>64³ micro · Dense</span></div>
+                        <p class="hint" id="voxel-counts">Full lattice: 0 macro voxels (0 microvoxels) · 0 individual microvoxels.</p>
                         <p class="hint">Each full, uniform 3³ micro block is drawn as one macro voxel. Its cells still evolve independently.</p>
                     </section>
                     <section class="control-group">

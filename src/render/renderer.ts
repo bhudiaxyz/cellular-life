@@ -37,7 +37,8 @@ import { getPalette, getPaletteNames } from "./palettes";
 import { MAX_PHI, MIN_PHI, OrbitControls, type OrbitState } from "./orbit-controls";
 import { clamp } from "../lib/math";
 import { CELL_NEXT } from "../lib/colors";
-import { findMacroVoxelGroups, MICRO_PER_MACRO } from "../lib/voxel-scale";
+import { MICRO_PER_MACRO } from "../sim/seeds";
+import { findMacroVoxelGroups } from "./voxel-scale";
 
 /** The floor grid extends this share of the lattice edge beyond each side, in whole cells. */
 const FLOOR_MARGIN = 0.75;
@@ -301,11 +302,11 @@ export class AutomataRenderer {
      * decaying cells fade and shrink with age, and a single forward generation animates births and
      * deaths.
      */
-    update(cells: Uint8Array, n: number, spatial = false, generation = -1) {
+    update(cells: Uint8Array, n: number, spatial = false, generation = -1): number {
         const now = performance.now(),
             prev = this.states;
         const cut = this.slice >= 1 ? n : Math.round(this.slice * n);
-        const macroGroups = findMacroVoxelGroups(cells, n, cut, spatial);
+        const macroGroups = findMacroVoxelGroups(cells, n, n, spatial);
         const macroGroupsStable =
             this.macroGroupMembers.length === macroGroups.members.length &&
             macroGroups.members.every((member, i) => member === this.macroGroupMembers[i]);
@@ -348,7 +349,7 @@ export class AutomataRenderer {
                     const i = x + n * (y + n * z),
                         s = cells[i];
                     if (!s) continue;
-                    const macro = macroGroups.members[i] === 1;
+                    const macro = macroGroups.members[i] === 1 && x - (x % MICRO_PER_MACRO) + MICRO_PER_MACRO <= cut;
                     if (macro && (x % MICRO_PER_MACRO || y % MICRO_PER_MACRO || z % MICRO_PER_MACRO)) continue;
                     let around = 0;
                     if (macro) {
@@ -474,6 +475,7 @@ export class AutomataRenderer {
         this.decayMesh.instanceMatrix.needsUpdate = true;
         if (this.decayMesh.instanceColor) this.decayMesh.instanceColor.needsUpdate = true;
         this.renderer.shadowMap.needsUpdate = true;
+        return macroGroups.count;
     }
 
     /** Select a detail level for the current camera distance and render the scene. */
@@ -516,7 +518,7 @@ export class AutomataRenderer {
     /** Show only the given share of x layers (1 = all), cutting into the lattice, and redraw. */
     setSlice(fraction: number) {
         this.slice = clamp(fraction, 0, 1);
-        this.update(this.states, this.size, this.spatial, this.generation);
+        return this.update(this.states, this.size, this.spatial, this.generation);
     }
 
     /** Draw a dark band along each cell's edges, or not. */

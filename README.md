@@ -8,6 +8,7 @@ life and matter emerge over time.
 - Run classic 3D Life with built-in or custom birth, survival, and decay rules.
 - Switch to spatial matter and watch sand, water, and other materials interact.
 - Cells evolve individually at micro scale; complete 3×3×3 groups render together as macro voxels.
+- Choose the Macro clusters seed to see full macro cores with scattered microvoxel attachments.
 - Paint cells directly, orbit and zoom the 3D view, or start from a generated seed.
 - Export and import seeds as JSON, or export a self-contained HTML viewer.
 - Use WebGPU when available; the CPU simulation remains available as a fallback.
