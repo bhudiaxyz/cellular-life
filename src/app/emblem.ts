@@ -4,7 +4,7 @@
  * Purpose
  *   The title art: Life in three dimensions. A LIFE_N³ lattice runs the oscillator from
  *   core/life.ts, and both generations are drawn as cubes, each face split into micro tiles
- *   with their own shade; styles.css drops the seed in, then alternates the generations.
+ *   with their own shade; styles/app.css drops the seed in, then alternates the generations.
  *
  * Highlights
  *   - The generations come from lifeStep, not a drawing: change the rule or the seed and the
@@ -14,7 +14,7 @@
  * Usage
  *   app/app.ts draws the emblem into the splash screen during startup.
  *
- * See also: core/life.ts, app/app.ts, styles.css (.ls-emblem animations).
+ * See also: core/life.ts, app/app.ts, styles/app.css (.ls-emblem animations).
  */
 import { CELL, CELL_NEXT } from "../core/colors";
 import { LIFE_N, lifeStep, PULSAR } from "../core/life";

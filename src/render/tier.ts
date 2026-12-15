@@ -6,15 +6,20 @@
  *   app uses its own renderer setup and does not depend on these runtime tiers.
  *
  * Usage
- *   render/tier.ts is used by the retained renderer; local_scores.ts imports Quality as a type.
+ *   Not wired into the app yet; scripts/check.ts covers the device classification.
  *
  * Highlights
  *   - Device classification is deterministic for the same probe values.
  *   - Performance timing and quality-governor implementation live in performance.ts.
  *
- * See also: performance.ts, voxel.ts, ../automata/renderer.ts, ../store/local_scores.ts.
+ * See also: performance.ts, voxel.ts, ../automata/renderer.ts.
  */
-import { isMobileBrowser } from "../player/device";
+
+/** Detect phones and tablets, including touch-enabled iPads reported as Macs. */
+function isMobileBrowser() {
+    const ua = navigator.userAgent;
+    return /Mobi|Android|iPad|iPhone/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
 export { Governor, MAX_FRAME_S, frameStep } from "./performance";
 
 export type Tier = "high" | "mobile-high" | "mid" | "low" | "very-low";
@@ -46,7 +51,7 @@ export interface TierSettings {
     /** Drifting voxel clouds, and birds per flock (0 = none). */
     clouds: number;
     birds: number;
-    /** Rain, snow, ash or sand drops (fx/weather.ts; 0 = no weather), and waterfall drops per edge cell. */
+    /** Rain, snow, ash or sand drops (0 = no weather), and waterfall drops per edge cell. */
     weather: number;
     falls: number;
     /** The miniature look: a tilt-shift blur away from the centre band and a colour grade per land. */

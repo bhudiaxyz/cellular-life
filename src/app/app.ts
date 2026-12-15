@@ -9,6 +9,9 @@
  *
  * Highlights
  *   - Simulation data lives in SimulationSession; form rendering and input wiring are separate.
+ *   - Idle (battery and heat on phones and tablets): the scene only changes with input, a resize or
+ *     a new generation, so the frame loop stops SETTLE_MS after the last of them and wake()
+ *     restarts it. A hidden tab pauses stepping and resumes it on return.
  *
  * See also: simulation-session.ts, simulation-view.ts, controls.ts, boot-screen.ts.
  */
@@ -23,6 +26,11 @@ import { SimulationView } from "./simulation-view";
 import { bindSeedFiles, type SeedFileActions } from "./seed-files";
 import type { Neighbourhood, NeighbourOffset, SeedData, SeedKind } from "../automata/engine";
 
+/** Idle: ms the loop keeps drawing after the last input or generation, before it stops. */
+const SETTLE_MS = 1500;
+/** Events that may change what the view shows, so they restart a stopped frame loop. */
+const WAKE_EVENTS = ["pointerdown", "pointermove", "wheel", "keydown", "touchstart", "resize"] as const;
+
 export class CellularLifeApp implements ControlActions, SeedFileActions {
     private readonly boot = new BootScreen();
     private readonly session = new SimulationSession();
@@ -32,6 +40,11 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
     private ready = false;
     private destroyed = false;
     private lastFrame = 0;
+    /** Idle loop state: whether a frame is scheduled, and when anything last changed. */
+    private looping = false;
+    private changedAt = 0;
+    /** The simulation was running when the tab was hidden; resume it on return. */
+    private resumeOnShow = false;
     private firstFrameReady: (() => void) | null = null;
     private readonly firstFrame = new Promise<void>((resolve) => {
         this.firstFrameReady = resolve;
@@ -41,7 +54,7 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
     /** Wire startup controls and register cleanup for the browser page lifecycle. */
     constructor() {
         drawEmblem(requireElement<HTMLElement>(".ls-emblem"));
-        this.cleanups.push(bindControls(this), bindSeedFiles(this));
+        this.cleanups.push(bindControls(this), bindSeedFiles(this), this.bindIdle());
         window.addEventListener("pagehide", this.dispose, { once: true });
     }
 
@@ -51,7 +64,10 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
             await this.boot.showStep(0);
             this.renderer = new AutomataRenderer(this.host);
             this.view = new SimulationView(this.renderer);
-            this.session.onChange = (state) => this.view?.update(state);
+            this.session.onChange = (state) => {
+                this.view?.update(state);
+                this.wake();
+            };
             this.session.onComputeStatus = (status) => this.view?.setComputeStatus(status);
             this.renderer.onCellClick = (index) => {
                 if (!this.view) throw new Error("The simulation view is not initialized.");
@@ -76,7 +92,7 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
                     if (!this.destroyed) this.session.setGpu(null);
                 });
             await this.boot.showStep(3);
-            requestAnimationFrame(this.frame);
+            this.wake();
             await this.firstFrame;
             await this.boot.showStep(4);
             this.ready = true;
@@ -99,6 +115,18 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
     /** Clear the current lattice. */
     reset() {
         this.session.reset();
+    }
+
+    /** Move the view one step in a direction, or centre it on the lattice. */
+    panView(direction: "left" | "right" | "up" | "down" | "centre") {
+        const renderer = this.getRenderer();
+        if (direction === "centre") renderer.recentre();
+        else renderer.panStep(direction);
+    }
+
+    /** Restart the simulation from the current seed at generation 0. */
+    restart() {
+        this.session.restart();
     }
 
     /** Generate a fresh seed using the selected seed type. */
@@ -220,9 +248,47 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
         return this.renderer;
     }
 
-    /** Render frames and release the boot sequence after the first visible frame. */
+    /** Restart a stopped frame loop (input, resize, a new generation, tab return); cheap when running. */
+    private readonly wake = () => {
+        this.changedAt = performance.now();
+        if (this.looping || this.destroyed || !this.renderer) return;
+        this.looping = true;
+        requestAnimationFrame(this.frame);
+    };
+
+    /** Wake the loop on input and lifecycle events, and pause stepping while the tab is hidden. */
+    private bindIdle() {
+        const controller = new AbortController(),
+            signal = controller.signal;
+        for (const type of WAKE_EVENTS) addEventListener(type, this.wake, { passive: true, signal });
+        // The event doesn't bubble: listen in the capture phase.
+        addEventListener("webglcontextrestored", this.wake, { capture: true, signal });
+        document.addEventListener(
+            "visibilitychange",
+            () => {
+                if (document.hidden) {
+                    this.resumeOnShow = this.session.snapshot.running;
+                    if (this.resumeOnShow) this.session.pause();
+                } else {
+                    if (this.resumeOnShow) this.session.toggleRun();
+                    this.resumeOnShow = false;
+                    this.wake();
+                }
+            },
+            { signal }
+        );
+        return () => controller.abort();
+    }
+
+    /** Render frames, stopping once idle, and release the boot sequence after the first frame. */
     private readonly frame = (time: number) => {
         if (this.destroyed) return;
+        // Idle: nothing running and nothing changed for SETTLE_MS (and the boot frame drawn), so stop
+        // scheduling frames until wake().
+        if (!this.session.snapshot.running && !this.firstFrameReady && time - this.changedAt > SETTLE_MS) {
+            this.looping = false;
+            return;
+        }
         requestAnimationFrame(this.frame);
         if (time - this.lastFrame < 16) return;
         this.lastFrame = time;

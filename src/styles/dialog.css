@@ -64,13 +64,58 @@ dialog::backdrop {
     padding-top: 2px;
 }
 
-.help-panel {
-    color: var(--theme-text-secondary);
-    background: var(--theme-surface-raised);
-    border: 1px solid var(--theme-border-strong);
-    border-radius: var(--theme-radius-small);
+/* The help dialog: wider, with headed sections of short notes. */
+.help-dialog {
+    width: min(620px, calc(100vw - 32px));
+    max-height: min(86vh, 760px);
 }
 
-.help-panel b {
+.help-body {
+    color: var(--theme-text-secondary);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.help-body h3 {
+    margin: 26px 0 10px;
+    padding-top: 20px;
+    border-top: 1px solid var(--theme-border);
     color: var(--theme-text);
+    font: 500 11px var(--theme-font-mono);
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+}
+
+.help-body h3 span {
+    margin-right: 7px;
+    color: var(--theme-accent);
+}
+
+.help-body p {
+    margin: 0;
+}
+
+.help-body p + p {
+    margin-top: 8px;
+}
+
+.help-body ul {
+    display: grid;
+    gap: 5px;
+    margin: 0;
+    padding-left: 18px;
+}
+
+.help-body b {
+    color: var(--theme-text);
+}
+
+.help-body code,
+.help-body kbd {
+    padding: 1px 5px;
+    color: var(--theme-text);
+    background: var(--theme-surface-inset);
+    border: 1px solid var(--theme-border);
+    border-radius: 4px;
+    font: 11px var(--theme-font-mono);
 }

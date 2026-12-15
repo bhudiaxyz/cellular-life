@@ -112,3 +112,16 @@ export function population(cells: Uint8Array, spatial = false) {
         }
     return { alive, decaying, elements, occupied: alive + elements + decaying };
 }
+
+/** Count cells that came alive (state 1) and that stopped being alive between two generations. */
+export function generationChange(prev: Uint8Array, next: Uint8Array) {
+    let born = 0,
+        died = 0;
+    for (let i = 0; i < next.length; i++) {
+        const was = prev[i] === 1,
+            is = next[i] === 1;
+        if (is && !was) born++;
+        else if (was && !is) died++;
+    }
+    return { born, died };
+}

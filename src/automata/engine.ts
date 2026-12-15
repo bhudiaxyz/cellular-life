@@ -14,5 +14,5 @@
  */
 export * from "./rules";
 export * from "./seeds";
-export { index3, invalidateSparseIndex, population, step } from "./life";
+export { generationChange, index3, invalidateSparseIndex, population, step } from "./life";
 export { stepSpatial } from "./spatial";

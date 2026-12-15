@@ -21,8 +21,24 @@ import { voxelFaces, faceGeometry, setVoxelDetail, SOLID, voxelHash } from "../r
 import { getPalette, getPaletteNames } from "./palettes";
 import { OrbitControls, type OrbitState } from "./orbit-controls";
 
-const GRID_SIZE = 120,
-    SHADOW_EXTENT = 80;
+const GRID_SIZE = 120;
+/**
+ * Shadows: the key light's direction, its shadow map size, and the light-space margin around the
+ * lattice's bounding sphere (a cube of edge n has radius n·√3/2) that the shadow camera covers.
+ */
+const KEY_DIRECTION = new THREE.Vector3(25, 35, 20).normalize(),
+    SHADOW_MAP = 2048,
+    SHADOW_MARGIN = 1.02;
+/**
+ * Bloom: a light halo on the brightest cells only (strength, radius, luminance threshold), and
+ * the additive shell's opacity over decaying cells.
+ */
+const BLOOM_STRENGTH = 0.32,
+    BLOOM_RADIUS = 0.4,
+    BLOOM_THRESHOLD = 0.82,
+    DECAY_GLOW = 0.14;
+/** One press of a pan button moves the view by this share of its height. */
+const PAN_STEP = 0.12;
 
 export class AutomataRenderer {
     readonly scene = new THREE.Scene();
@@ -47,9 +63,14 @@ export class AutomataRenderer {
     private size = 0;
     private spatial = false;
     private canvas: HTMLCanvasElement;
+    private resizeObserver: ResizeObserver;
     private grid: THREE.GridHelper;
+    private key: THREE.DirectionalLight;
+    private panRight = new THREE.Vector3();
+    private panUp = new THREE.Vector3();
+    private shadowSize = 0;
     private shadowPlane: THREE.Mesh<THREE.PlaneGeometry, THREE.ShadowMaterial>;
-    /** Create the scene, voxel meshes, lighting, controls, and resize listener. */
+    /** Create the scene, voxel meshes, lighting, controls, and resize observer. */
     constructor(host: HTMLElement) {
         this.canvas = document.createElement("canvas");
         this.canvas.className = "world-canvas";
@@ -66,24 +87,17 @@ export class AutomataRenderer {
         this.composer = new EffectComposer(this.renderer);
         this.composer.setPixelRatio(this.renderer.getPixelRatio());
         this.composer.addPass(new RenderPass(this.scene, this.camera));
-        this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(), 0.7, 0.75, 0.35));
+        this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(), BLOOM_STRENGTH, BLOOM_RADIUS, BLOOM_THRESHOLD));
         this.renderer.setClearColor(0x0b1725);
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.scene.background = new THREE.Color(0x0b1725);
         this.scene.fog = new THREE.FogExp2(0x0b1725, 0.008);
-        this.scene.add(new THREE.HemisphereLight(0xcceaff, 0x263445, 1.7));
-        const key = new THREE.DirectionalLight(0xffe4bd, 3.0);
-        key.position.set(25, 35, 20);
+        // Less flat fill than direct light, so cells read by the shadows they cast on each other.
+        this.scene.add(new THREE.HemisphereLight(0xcceaff, 0x263445, 1.3));
+        const key = new THREE.DirectionalLight(0xffe4bd, 3.2);
         key.castShadow = true;
-        key.shadow.mapSize.set(1024, 1024);
-        key.shadow.camera.left = -SHADOW_EXTENT;
-        key.shadow.camera.right = SHADOW_EXTENT;
-        key.shadow.camera.top = SHADOW_EXTENT;
-        key.shadow.camera.bottom = -SHADOW_EXTENT;
-        key.shadow.camera.far = 180;
-        key.shadow.bias = -0.00015;
-        key.shadow.normalBias = 0.02;
-        key.shadow.camera.updateProjectionMatrix();
+        key.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
+        this.key = key;
         this.scene.add(key);
         const rim = new THREE.DirectionalLight(0x56a9ff, 1.5);
         rim.position.set(-24, 12, -20);
@@ -100,19 +114,21 @@ export class AutomataRenderer {
         this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.mesh.count = 0;
         this.mesh.castShadow = true;
+        this.mesh.receiveShadow = true;
         this.mesh.frustumCulled = false;
         this.scene.add(this.mesh);
         const glowMat = new THREE.MeshBasicMaterial({
             color: 0xffffff,
             transparent: true,
-            opacity: 0.34,
+            opacity: DECAY_GLOW,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
         });
         this.decayMesh = new THREE.InstancedMesh(this.lodGeometry[1], glowMat, this.max);
         this.decayMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.decayMesh.count = 0;
-        this.decayMesh.castShadow = true;
+        // A translucent halo, not matter: it neither casts nor receives shadows.
+        this.decayMesh.castShadow = false;
         this.decayMesh.frustumCulled = false;
         this.scene.add(this.decayMesh);
         this.shadowPlane = new THREE.Mesh(
@@ -125,10 +141,16 @@ export class AutomataRenderer {
         this.grid = new THREE.GridHelper(GRID_SIZE, 60, 0x34516a, 0x20364a);
         this.scene.add(this.grid);
         this.camera.position.set(25, 25, 34);
-        this.orbitControls = new OrbitControls(this.canvas, (event) => this.pickCell(event));
+        this.orbitControls = new OrbitControls(
+            this.canvas,
+            (event) => this.pickCell(event),
+            (dx, dy) => this.pan(dx, dy)
+        );
         this.controls = Object.assign(this.orbitControls.state, { target: new THREE.Vector3() });
         this.resize();
-        window.addEventListener("resize", this.resize);
+        // The canvas, not the window: collapsing the setup panel resizes the view without a window resize.
+        this.resizeObserver = new ResizeObserver(this.resize);
+        this.resizeObserver.observe(this.canvas);
     }
     /** Replace the active material palette and recolor the current lattice. */
     setPalette(name: string) {
@@ -149,6 +171,7 @@ export class AutomataRenderer {
         this.shadowPlane.position.y = this.grid.position.y - 0.02;
         this.grid.scale.setScalar(n / 48);
         this.shadowPlane.scale.setScalar(n / 48);
+        this.fitShadow(n);
         let count = 0;
         const offset = (n - 1) / 2,
             heightScale = 1 / Math.max(1, n - 1);
@@ -197,6 +220,35 @@ export class AutomataRenderer {
         }
         this.composer.render();
     }
+    /**
+     * Move the view across the camera plane by a screen-pixel delta (right and down positive), so
+     * the lattice follows the pointer at any zoom. The target stays within reach of the lattice.
+     */
+    pan(dx: number, dy: number) {
+        this.updateCamera();
+        this.camera.updateMatrixWorld();
+        const height = this.canvas.clientHeight || innerHeight,
+            perPixel = (2 * this.controls.radius * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)) / height;
+        this.panRight.setFromMatrixColumn(this.camera.matrixWorld, 0);
+        this.panUp.setFromMatrixColumn(this.camera.matrixWorld, 1);
+        const target = this.controls.target;
+        target.addScaledVector(this.panRight, -dx * perPixel).addScaledVector(this.panUp, dy * perPixel);
+        const reach = Math.max(this.size, 12);
+        target.clampScalar(-reach, reach);
+    }
+
+    /** Move the view by a share of its height in one direction (the on-screen pad's buttons). */
+    panStep(direction: "left" | "right" | "up" | "down") {
+        const step = (this.canvas.clientHeight || innerHeight) * PAN_STEP;
+        const [dx, dy] = { left: [step, 0], right: [-step, 0], up: [0, step], down: [0, -step] }[direction];
+        this.pan(dx, dy);
+    }
+
+    /** Return the view's centre to the middle of the lattice. */
+    recentre() {
+        this.controls.target.set(0, 0, 0);
+    }
+
     /** Resize the drawing buffer and update the camera projection. */
     resize = () => {
         const w = this.canvas.clientWidth || innerWidth,
@@ -208,7 +260,7 @@ export class AutomataRenderer {
     };
     /** Remove listeners and release renderer-owned GPU resources. */
     dispose() {
-        window.removeEventListener("resize", this.resize);
+        this.resizeObserver.disconnect();
         this.orbitControls.dispose();
         this.composer.dispose();
         this.renderer.dispose();
@@ -217,6 +269,25 @@ export class AutomataRenderer {
         this.shadowPlane.material.dispose();
         for (const g of this.lodGeometry) g.dispose();
     }
+    /** Fit the key light's shadow camera to an n³ lattice, so shadow texels stay close to voxel size. */
+    private fitShadow(n: number) {
+        if (n === this.shadowSize) return;
+        this.shadowSize = n;
+        const radius = n * (Math.sqrt(3) / 2) * SHADOW_MARGIN,
+            cam = this.key.shadow.camera;
+        this.key.position.copy(KEY_DIRECTION).multiplyScalar(radius * 2);
+        cam.left = cam.bottom = -radius;
+        cam.right = cam.top = radius;
+        cam.near = radius * 0.5;
+        // Past the lattice to the floor under it: its shadow falls away from the light.
+        cam.far = radius * 5;
+        cam.updateProjectionMatrix();
+        // Biases in texels: cubes lit at a grazing angle would otherwise shadow themselves in stripes.
+        const texel = (2 * radius) / SHADOW_MAP;
+        this.key.shadow.normalBias = texel * 1.5;
+        this.key.shadow.bias = -0.0004;
+    }
+
     /** Position the camera from the orbit-control state. */
     private updateCamera() {
         const c = this.controls;

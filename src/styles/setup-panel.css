@@ -1,0 +1,265 @@
+/*
+ * Experiment setup panel component: the collapsible sidebar, its numbered control groups, labels,
+ * range read-outs, hints and button rows. Fields inside it come from form-controls.css.
+ * Skin it by overriding the --panel-* tokens (per theme: :root[data-theme="name"] .sidebar { ... });
+ * their defaults come from the theme table in theme.css.
+ */
+.sidebar {
+    --panel-width: 350px;
+    --panel-rail: 56px;
+    --panel-pad: 22px 20px 26px;
+    --panel-bg: linear-gradient(180deg, var(--theme-surface-raised), var(--theme-page));
+    --panel-border: var(--theme-border);
+    --panel-text: var(--theme-text);
+    --panel-label: var(--theme-text-secondary);
+    --panel-muted: var(--theme-text-muted);
+    --panel-accent: var(--theme-accent);
+    --panel-font: var(--theme-font-ui);
+    --panel-mono: var(--theme-font-mono);
+    --panel-gap: 12px;
+
+    width: var(--panel-width);
+    min-width: 0;
+    overflow: auto;
+    padding: var(--panel-pad);
+    color: var(--panel-text);
+    background: var(--panel-bg);
+    border-left: 1px solid var(--panel-border);
+}
+
+.panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.panel-head small {
+    color: var(--panel-muted);
+    font: 9px var(--panel-mono);
+    letter-spacing: 1.3px;
+}
+
+.panel-head h1 {
+    margin: 3px 0 0;
+    font-size: 19px;
+    letter-spacing: -0.5px;
+}
+
+.setup-toggle {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    font-size: 20px;
+    line-height: 1;
+}
+
+.setup-toggle span {
+    display: block;
+    transition: transform 0.16s ease;
+}
+
+/* Collapsed: a narrow rail holding the toggle and the panel's name, read top to bottom. */
+.sidebar.collapsed {
+    width: var(--panel-rail);
+    overflow: hidden;
+    padding: 16px 0;
+}
+
+.sidebar.collapsed .setup-body {
+    display: none;
+}
+
+.sidebar.collapsed .panel-head {
+    flex-direction: column;
+    gap: 16px;
+}
+
+.sidebar.collapsed .panel-title h1 {
+    display: none;
+}
+
+.sidebar.collapsed .panel-title small {
+    writing-mode: vertical-rl;
+}
+
+.sidebar.collapsed .setup-toggle span {
+    transform: rotate(180deg);
+}
+
+.control-group {
+    display: grid;
+    /* minmax(0, …): fields shrink to the panel instead of widening it to their intrinsic size. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--panel-gap);
+    padding: 16px 0 17px;
+    border-top: 1px solid var(--panel-border);
+}
+
+.group-title {
+    margin-bottom: 1px;
+    color: var(--panel-label);
+    font: 10px var(--panel-mono);
+    letter-spacing: 1.1px;
+}
+
+.group-title span {
+    margin-right: 7px;
+    color: var(--panel-accent);
+}
+
+.control-group > label,
+.rule-fields label {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    color: var(--panel-label);
+    font: 600 11px var(--panel-font);
+}
+
+.range-label {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.range-label b {
+    color: var(--panel-accent);
+    font: 11px var(--panel-mono);
+}
+
+.range-ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: -8px;
+    color: var(--panel-muted);
+    font: 9px var(--panel-mono);
+}
+
+.rule-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 9px;
+}
+
+.hint {
+    display: block;
+    margin: 7px 0 0;
+    color: var(--panel-muted);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.palette-note {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.palette-note i {
+    width: 15px;
+    height: 15px;
+    border-radius: 3px;
+    background: #5aae3e;
+}
+
+.palette-note i:nth-child(2) {
+    background: #c8a878;
+}
+
+.palette-note i:nth-child(3) {
+    background: #8c8478;
+}
+
+.palette-note i:nth-child(4) {
+    background: #3a7f45;
+}
+
+.palette-note i:nth-child(5) {
+    background: #e8c77b;
+}
+
+.palette-note span {
+    margin-left: 5px;
+    color: var(--panel-muted);
+    font: 9px var(--panel-mono);
+}
+
+.button-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.button-row button {
+    flex: 1;
+}
+
+.button-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.button-grid .wide {
+    grid-column: 1/-1;
+}
+
+.button-grid button {
+    padding: 9px 7px;
+}
+
+@media (max-width: 900px) {
+    .sidebar {
+        --panel-width: 310px;
+        --panel-pad: 18px 15px;
+    }
+}
+
+/* Phones: the panel sits under the view; collapsed, only its header stays. */
+@media (max-width: 680px) {
+    .sidebar,
+    .sidebar.collapsed {
+        width: auto;
+    }
+
+    .sidebar {
+        --panel-pad: 18px;
+        overflow: visible;
+        border-top: 1px solid var(--panel-border);
+        border-left: 0;
+    }
+
+    .sidebar.collapsed {
+        padding: 14px 18px;
+    }
+
+    .sidebar.collapsed .panel-head {
+        flex-direction: row;
+        margin-bottom: 0;
+    }
+
+    .sidebar.collapsed .panel-title small {
+        writing-mode: horizontal-tb;
+    }
+
+    .setup-toggle span {
+        transform: rotate(90deg);
+    }
+
+    .sidebar.collapsed .setup-toggle span {
+        transform: rotate(-90deg);
+    }
+
+    .panel-head {
+        margin-bottom: 10px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .setup-toggle span {
+        transition: none;
+    }
+}

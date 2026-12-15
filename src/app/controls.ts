@@ -15,6 +15,7 @@
 import { PRESETS, type Neighbourhood, type NeighbourOffset } from "../automata/engine";
 import { EXAMPLE_PROGRAM } from "../automata/rule-language";
 import type { SeedKind } from "../automata/seeds";
+import { canFullscreen, toggleFullscreen } from "../components/device";
 import { showMessageDialog } from "../components/message-dialog";
 import { requireElement } from "./dom";
 
@@ -23,6 +24,8 @@ export interface ControlActions {
     oneStep(): void;
     reset(): void;
     reseed(): void;
+    restart(): void;
+    panView(direction: "left" | "right" | "up" | "down" | "centre"): void;
     setPreset(name: string): void;
     setCustomRule(birth: string, survive: string, states: string): void;
     setSimulationMode(mode: "life" | "spatial"): void;
@@ -55,6 +58,11 @@ function isSeedKind(value: string): value is SeedKind {
     return ["random", "sphere", "shell", "noise", "cross", "sand", "water"].includes(value);
 }
 
+/** Narrow a pan button's data-pan value to a supported direction. */
+function isPanDirection(value: string | undefined): value is "left" | "right" | "up" | "down" | "centre" {
+    return value === "left" || value === "right" || value === "up" || value === "down" || value === "centre";
+}
+
 /** Bind app controls to actions and return a cleanup function for their listeners. */
 export function bindControls(actions: ControlActions): () => void {
     const controller = new AbortController();
@@ -63,6 +71,7 @@ export function bindControls(actions: ControlActions): () => void {
     requireElement<HTMLButtonElement>("#step").addEventListener("click", () => actions.oneStep(), { signal });
     requireElement<HTMLButtonElement>("#reset").addEventListener("click", () => actions.reset(), { signal });
     requireElement<HTMLButtonElement>("#randomise").addEventListener("click", () => actions.reseed(), { signal });
+    requireElement<HTMLButtonElement>("#restart").addEventListener("click", () => actions.restart(), { signal });
 
     const rule = requireElement<HTMLSelectElement>("#rule");
     rule.addEventListener(
@@ -199,16 +208,33 @@ export function bindControls(actions: ControlActions): () => void {
         (event) => actions.setPalette((event.currentTarget as HTMLSelectElement).value),
         { signal }
     );
-    requireElement<HTMLButtonElement>("#fullscreen").addEventListener(
-        "click",
-        () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
-        { signal }
-    );
+    const fullscreen = requireElement<HTMLButtonElement>("#fullscreen");
+    // No element full screen (iPhone Safari): no button that can't work.
+    fullscreen.hidden = !canFullscreen();
+    fullscreen.addEventListener("click", toggleFullscreen, { signal });
     requireElement<HTMLButtonElement>("#help").addEventListener(
         "click",
-        () => requireElement<HTMLElement>("#help-panel").classList.toggle("open"),
+        () => requireElement<HTMLDialogElement>("#help-dialog").showModal(),
         { signal }
     );
+    const setup = requireElement<HTMLElement>("#setup"),
+        setupToggle = requireElement<HTMLButtonElement>("#setup-toggle");
+    setupToggle.addEventListener(
+        "click",
+        () => {
+            const collapsed = setup.classList.toggle("collapsed");
+            const label = `${collapsed ? "Expand" : "Collapse"} the experiment setup`;
+            setupToggle.setAttribute("aria-expanded", String(!collapsed));
+            setupToggle.setAttribute("aria-label", label);
+            setupToggle.title = label;
+        },
+        { signal }
+    );
+    for (const button of document.querySelectorAll<HTMLButtonElement>(".pan-pad button")) {
+        const direction = button.dataset.pan;
+        if (!isPanDirection(direction)) throw new Error(`Unknown pan direction: ${direction}`);
+        button.addEventListener("click", () => actions.panView(direction), { signal });
+    }
     window.addEventListener("keydown", (event) => actions.onKeydown(event), { signal });
     return () => controller.abort();
 }

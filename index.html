@@ -10,6 +10,7 @@
         />
         <title>Cellular Life — 3D Automata Lab</title>
         <link rel="icon" type="image/svg+xml" href="%BASE_URL%icons/icon.svg" />
+        <link rel="icon" type="image/png" sizes="192x192" href="%BASE_URL%icons/icon-192.png" />
         <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
         <link rel="apple-touch-icon" href="%BASE_URL%icons/apple-touch-icon.png" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -45,29 +46,63 @@
         <div class="app-shell" id="app-shell" inert>
             <header class="topbar">
                 <a class="brand" href="#"
-                    ><span class="brand-mark">✳</span><span> CELLULAR <b>LIFE</b></span
-                    ><small>3D AUTOMATA LAB</small></a
+                    ><img class="brand-mark" src="%BASE_URL%icons/icon.svg" alt="" width="28" height="28" /><span> CELLULAR <b>LIFE</b></span
+                    ></a
                 >
                 <div class="top-stats">
                     <div><small>GENERATION</small><strong id="generation">0</strong></div>
                     <div><small>OCCUPIED VOXELS</small><strong id="alive">0</strong></div>
-                    <div><small>STATUS</small><strong id="status">Ready</strong></div>
+                    <div class="stat-change" title="Cells born / died in the last generation">
+                        <small>CHANGE</small><strong id="change">—</strong>
+                    </div>
+                    <div class="stat-step" title="Time to compute the last generation">
+                        <small>STEP</small><strong id="step-time">—</strong>
+                    </div>
+                    <div class="stat-rule" title="Birth / survival counts (and states) of the active rule">
+                        <small>RULE</small><strong id="rule-summary">—</strong>
+                    </div>
+                    <div class="stat-status"><small>STATUS</small><strong id="status">Ready</strong></div>
                     <div><small>COMPUTE</small><strong id="compute-status">CPU</strong></div>
                 </div>
-                <button id="fullscreen" class="icon-btn" title="Fullscreen">⛶</button>
+                <div class="top-actions">
+                    <button
+                        id="help"
+                        class="icon-btn"
+                        type="button"
+                        title="Help"
+                        aria-label="Help: experiment setup"
+                        aria-haspopup="dialog"
+                    >
+                        ?
+                    </button>
+                    <button id="fullscreen" class="icon-btn" type="button" title="Fullscreen" aria-label="Fullscreen">
+                        ⛶
+                    </button>
+                </div>
             </header>
             <main class="workspace">
                 <section class="stage">
                     <div id="viewport">
                         <div class="stage-label">
                             <span class="live-dot"></span> SIMULATION SPACE
-                            <span class="stage-dim">· DRAG TO ORBIT / CLICK TO PAINT / SCROLL TO ZOOM</span>
+                            <span class="stage-dim"
+                                >· DRAG TO ORBIT / RIGHT-DRAG OR TWO FINGERS TO MOVE / CLICK TO PAINT / SCROLL OR PINCH TO
+                                ZOOM</span
+                            >
+                        </div>
+                        <div class="pan-pad" role="group" aria-label="Move the view">
+                            <button type="button" data-pan="up" aria-label="Move the view up" title="Move up">▲</button
+                            ><button type="button" data-pan="left" aria-label="Move the view left" title="Move left">◀</button
+                            ><button type="button" data-pan="centre" aria-label="Centre the view" title="Centre">●</button
+                            ><button type="button" data-pan="right" aria-label="Move the view right" title="Move right">▶</button
+                            ><button type="button" data-pan="down" aria-label="Move the view down" title="Move down">▼</button>
                         </div>
                         <div class="axis-legend"><span>X</span><span>Y</span><span>Z</span></div>
                     </div>
                     <div class="transport">
                         <button id="run" class="primary">▶ Run</button><button id="step">▸ Step</button
-                        ><button id="reset">↺ Clear</button><button id="randomise">✦ New seed</button>
+                        ><button id="reset">↺ Clear</button><button id="randomise">✦ New seed</button
+                        ><button id="restart" title="Restart from the current seed at generation 0">⟲ Reset</button>
                         <div class="transport-spacer"></div>
                         <label class="speed-control"
                             >SPEED <input id="speed" type="range" min="40" max="1000" step="20" value="120" /><span
@@ -77,14 +112,25 @@
                         >
                     </div>
                 </section>
-                <aside class="sidebar">
+                <aside class="sidebar" id="setup">
                     <div class="panel-head">
-                        <div>
+                        <div class="panel-title">
                             <small>EXPERIMENT SETUP</small>
                             <h1>World controls</h1>
                         </div>
-                        <button id="help" class="help-btn">?</button>
+                        <button
+                            id="setup-toggle"
+                            class="icon-btn setup-toggle"
+                            type="button"
+                            aria-expanded="true"
+                            aria-controls="setup-body"
+                            title="Collapse the experiment setup"
+                            aria-label="Collapse the experiment setup"
+                        >
+                            <span aria-hidden="true">›</span>
+                        </button>
                     </div>
+                    <div class="setup-body" id="setup-body">
                     <section class="control-group">
                         <div class="group-title"><span>01</span> INITIAL CONDITIONS</div>
                         <label
@@ -226,20 +272,9 @@ decay algae when life < 2</textarea>
                             ><input id="file" type="file" accept="application/json,.json" hidden />
                         </div>
                     </section>
-                    <div id="help-panel" class="help-panel">
-                        <b>Quick guide</b>
-                        <p>
-                            Run or step the simulation, change rules while paused or running, and orbit the voxel volume
-                            by dragging. Space toggles run, → steps once, R creates a new seed. Export JSON to preserve
-                            a complete editable seed.
-                        </p>
                     </div>
                 </aside>
             </main>
-            <footer>
-                <span>BHUDIA.XYZ VOXEL TECHNOLOGY <b>×</b> CELLULAR AUTOMATA</span
-                ><span>MOORE / VON NEUMANN · 3D LATTICE</span>
-            </footer>
         </div>
         <dialog
             id="app-dialog"
@@ -258,6 +293,98 @@ decay algae when life < 2</textarea>
                 <p id="app-dialog-message"></p>
                 <div class="app-dialog__actions">
                     <button class="primary" type="submit">Continue</button>
+                </div>
+            </form>
+        </dialog>
+        <dialog id="help-dialog" class="app-dialog help-dialog" aria-labelledby="help-dialog-title">
+            <form method="dialog" class="app-dialog__content">
+                <div class="app-dialog__heading">
+                    <div>
+                        <small class="app-dialog__eyebrow">HELP</small>
+                        <h2 id="help-dialog-title">Experiment setup</h2>
+                    </div>
+                    <button class="app-dialog__close" type="submit" aria-label="Close help">×</button>
+                </div>
+                <div class="help-body">
+                    <p>
+                        The panel on the right configures the experiment. Changes apply at once, whether the simulation
+                        is running or paused. Collapse it with <b>›</b> to give the view more room.
+                    </p>
+                    <h3>Keys</h3>
+                    <p>
+                        <kbd>Space</kbd> run / pause · <kbd>→</kbd> or <kbd>.</kbd> step · <kbd>R</kbd> new seed ·
+                        <kbd>Esc</kbd> pause. Drag to orbit, scroll to zoom, click to paint.
+                    </p>
+                    <p>
+                        <b>Move the view</b> by dragging with the right or middle button (or Shift + drag); on a
+                        touch screen, drag with two fingers and pinch to zoom. The arrow pad in the view's corner
+                        moves it one step at a time on any device; ● centres it again.
+                    </p>
+                    <p>
+                        <b>Reset</b> restarts from the current seed at generation 0 (cells painted before the first step
+                        are part of it); <b>Clear</b> empties the lattice; <b>New seed</b> makes a fresh pattern.
+                    </p>
+                    <h3><span>01</span> Initial conditions</h3>
+                    <ul>
+                        <li>
+                            <b>Simulation model</b>: <i>Life</i> counts live neighbours and applies birth / survival
+                            rules; <i>Spatial matter</i> moves and transforms materials such as sand and water.
+                        </li>
+                        <li><b>Paint element</b>: what a click in the view places (or erases).</li>
+                        <li><b>Seed pattern</b>: the shape New seed (R) creates.</li>
+                        <li><b>Lattice dimensions</b>: cells per edge; larger lattices are denser but slower.</li>
+                    </ul>
+                    <h3><span>02</span> Automaton rules</h3>
+                    <ul>
+                        <li><b>Rule preset</b>: a named rule; editing the counts switches it to Custom.</li>
+                        <li>
+                            <b>Birth / Survival counts</b>: comma-separated neighbour counts that create a cell or
+                            keep one alive.
+                        </li>
+                        <li>
+                            <b>Cell states</b>: 2 is classic Life; more states add refractory decay, where dying cells
+                            fade over several generations before the space is free again.
+                        </li>
+                        <li>
+                            <b>Combine / Additional rule sets</b>: run several rules at once; <i>Union</i> accepts a
+                            cell when any rule does, <i>Intersection</i> only when all do.
+                        </li>
+                    </ul>
+                    <h3><span>03</span> Space &amp; boundaries</h3>
+                    <ul>
+                        <li><b>Neighbourhood</b>: Moore counts all 26 surrounding cells, Von Neumann the 6 faces.</li>
+                        <li>
+                            <b>Neighbour mask / Custom offsets</b>: count a chosen set of neighbours instead, written
+                            as <code>x,y,z</code> offsets separated by semicolons.
+                        </li>
+                        <li><b>World boundary</b>: dead edges, or wrap-around so the lattice is a torus.</li>
+                    </ul>
+                    <h3><span>04</span> Programmable ecology</h3>
+                    <ul>
+                        <li>
+                            A small declarative language (<code>birth</code>, <code>survive</code>,
+                            <code>convert</code>, <code>decay</code>) for spatial rules. Compile applies it; Example
+                            restores the sample. No JavaScript is run.
+                        </li>
+                    </ul>
+                    <h3><span>05</span> Voxel appearance</h3>
+                    <ul>
+                        <li><b>Colour palette</b>: recolours cells and materials.</li>
+                        <li>
+                            <b>Compute backend</b>: <i>Automatic</i> steps Life on the GPU with WebGPU when the browser
+                            supports it, otherwise on the CPU.
+                        </li>
+                    </ul>
+                    <h3><span>06</span> Seeds &amp; export</h3>
+                    <ul>
+                        <li>
+                            Import or export a JSON seed with the lattice and every setting, or export a standalone
+                            HTML page of the seed.
+                        </li>
+                    </ul>
+                </div>
+                <div class="app-dialog__actions">
+                    <button class="primary" type="submit">Close</button>
                 </div>
             </form>
         </dialog>

@@ -16,6 +16,7 @@ import {
     PRESETS,
     NEIGHBOUR_MASKS,
     makeSeed,
+    generationChange,
     step,
     stepSpatial,
     population,
@@ -49,6 +50,8 @@ export interface SimulationState {
     program: Program | null;
     density: number;
     seedKind: SeedKind;
+    /** The last generation's change (cells born and died) and its compute time; null at a seed. */
+    lastStep: { born: number; died: number; ms: number } | null;
 }
 
 export class SimulationSession {
@@ -70,8 +73,11 @@ export class SimulationSession {
         program: null,
         density: 0.22,
         seedKind: "sphere",
+        lastStep: null,
     };
     private gpu: WebGPUAutomata | null = null;
+    /** The lattice at generation 0, kept apart from the live cells so restart() can return to it. */
+    private seed: Uint8Array = this.state.cells.slice();
     private timer = 0;
     private stepping = false;
     onChange: ((state: Readonly<SimulationState>) => void) | null = null;
@@ -84,8 +90,7 @@ export class SimulationSession {
 
     /** Create the initial lattice from the selected size, seed type, and density. */
     initializeSeed() {
-        this.state.cells = makeSeed(this.state.size, this.state.seedKind, this.state.density);
-        this.publish();
+        this.startFrom(makeSeed(this.state.size, this.state.seedKind, this.state.density));
     }
 
     /** Replace the optional GPU backend and refresh the compute-status message. */
@@ -99,6 +104,8 @@ export class SimulationSession {
         this.pause();
         this.state.cells[index] = this.state.cells[index] === brush ? 0 : brush;
         invalidateSparseIndex(this.state.cells);
+        // Cells painted before the first step belong to the seed.
+        if (this.state.generation === 0) this.seed = this.state.cells.slice();
         this.publish();
     }
 
@@ -117,22 +124,24 @@ export class SimulationSession {
     /** Clear the lattice and reset its generation counter. */
     reset() {
         this.pause();
-        this.state.cells = new Uint8Array(this.state.size ** 3);
+        this.startFrom(new Uint8Array(this.state.size ** 3));
+    }
+
+    /** Return to the current seed at generation 0, keeping the rules and settings. */
+    restart() {
+        this.pause();
+        this.state.cells = this.seed.slice();
         this.state.generation = 0;
+        this.state.lastStep = null;
         this.publish();
     }
 
     /** Generate a randomized seed and reset the generation counter. */
     reseed() {
         this.pause();
-        this.state.cells = makeSeed(
-            this.state.size,
-            this.state.seedKind,
-            this.state.density,
-            Math.floor(Math.random() * 0xffffffff)
+        this.startFrom(
+            makeSeed(this.state.size, this.state.seedKind, this.state.density, Math.floor(Math.random() * 0xffffffff))
         );
-        this.state.generation = 0;
-        this.publish();
     }
 
     /** Apply a named preset, returning null when no preset matches. */
@@ -140,6 +149,7 @@ export class SimulationSession {
         const preset = PRESETS.find((candidate) => candidate.name === name);
         if (!preset) return null;
         this.state.rule = this.copyRule(preset);
+        this.publish();
         return this.state.rule;
     }
 
@@ -163,12 +173,14 @@ export class SimulationSession {
             survive: parse(surviveText),
             states: Math.max(2, Math.min(8, Number(statesText) || 2)),
         };
+        this.publish();
     }
 
     /** Select classic Life or programmable spatial-state stepping. */
     setSimulationMode(mode: "life" | "spatial") {
         this.state.simulationMode = mode;
         this.updateComputeStatus();
+        this.publish();
     }
 
     /** Set the neighborhood used by rule evaluation. */
@@ -214,9 +226,7 @@ export class SimulationSession {
     /** Resize the lattice, regenerate its seed, and reset the generation. */
     setSize(size: number) {
         this.state.size = size;
-        this.state.cells = makeSeed(size, this.state.seedKind, this.state.density);
-        this.state.generation = 0;
-        this.publish();
+        this.startFrom(makeSeed(size, this.state.seedKind, this.state.density));
     }
 
     /** Set the automatic-step interval, restarting the timer when running. */
@@ -270,6 +280,8 @@ export class SimulationSession {
         this.state.cells = Uint8Array.from(data.cells);
         invalidateSparseIndex(this.state.cells);
         this.state.generation = 0;
+        this.state.lastStep = null;
+        this.seed = this.state.cells.slice();
         if (data.ruleConfig) this.state.rule = this.copyRule(data.ruleConfig);
         else {
             const preset = PRESETS.find((candidate) => candidate.name === data.rule);
@@ -293,6 +305,15 @@ export class SimulationSession {
         this.pauseTimer();
         this.gpu?.dispose();
         this.gpu = null;
+    }
+
+    /** Make cells the new seed: the live lattice at generation 0, with a kept copy for restart(). */
+    private startFrom(cells: Uint8Array) {
+        this.state.cells = cells;
+        this.state.generation = 0;
+        this.state.lastStep = null;
+        this.seed = cells.slice();
+        this.publish();
     }
 
     /** Build the engine configuration from the currently selected rule options. */
@@ -320,6 +341,8 @@ export class SimulationSession {
         if (this.stepping) return;
         this.stepping = true;
         const state = this.state;
+        const prev = state.cells,
+            started = performance.now();
         try {
             if (state.simulationMode === "spatial") {
                 state.cells = state.program
@@ -337,6 +360,7 @@ export class SimulationSession {
                 else state.cells = step(state.cells, this.currentConfig());
             }
             state.generation++;
+            state.lastStep = { ...generationChange(prev, state.cells), ms: performance.now() - started };
             this.publish();
         } catch (error) {
             console.warn("GPU step failed; using CPU", error);
@@ -345,6 +369,7 @@ export class SimulationSession {
             this.updateComputeStatus();
             state.cells = step(state.cells, this.currentConfig());
             state.generation++;
+            state.lastStep = { ...generationChange(prev, state.cells), ms: performance.now() - started };
             this.publish();
         } finally {
             this.stepping = false;

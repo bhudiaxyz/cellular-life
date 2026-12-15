@@ -104,22 +104,84 @@ export class WebGPUAutomata {
 }
 
 const WGSL = /* wgsl */ `
-struct Params { n:u32, states:u32, birth:u32, survive:u32, moore:u32, wrap:u32, _a:u32, _b:u32 };
-@group(0) @binding(0) var<storage,read> src: array<u32>;
-@group(0) @binding(1) var<storage,read_write> dst: array<u32>;
+struct Params {
+    n: u32,
+    states: u32,
+    birth: u32,
+    survive: u32,
+    moore: u32,
+    wrap: u32,
+    _a: u32,
+    _b: u32,
+};
+
+@group(0) @binding(0) var<storage, read> src: array<u32>;
+@group(0) @binding(1) var<storage, read_write> dst: array<u32>;
 @group(0) @binding(2) var<uniform> p: Params;
-fn idx(x:u32,y:u32,z:u32)->u32{return x+p.n*(y+p.n*z);}
-@compute @workgroup_size(4,4,4)
-fn main(@builtin(global_invocation_id) id:vec3<u32>){
- let n=p.n; let x=id.x;let y=id.y;let z=id.z;if(x>=n||y>=n||z>=n){return;}
- let i=idx(x,y,z);let state=src[i];if(state>2u){dst[i]=state-1u;return;}if(state==2u){dst[i]=0u;return;}
- var count=0u;
- for(var dz:i32=-1;dz<=1;dz++){for(var dy:i32=-1;dy<=1;dy++){for(var dx:i32=-1;dx<=1;dx++){
- if(dx==0&&dy==0&&dz==0){continue;}if(p.moore==0u&&abs(dx)+abs(dy)+abs(dz)!=1){continue;}
- var X=i32(x)+dx;var Y=i32(y)+dy;var Z=i32(z)+dz;
- if(p.wrap==1u){X=(X+i32(n))%i32(n);Y=(Y+i32(n))%i32(n);Z=(Z+i32(n))%i32(n);}
- if(X>=0&&Y>=0&&Z>=0&&X<i32(n)&&Y<i32(n)&&Z<i32(n)){if(src[idx(u32(X),u32(Y),u32(Z))]==1u){count++;}}
- }}}
- if(state==1u){if((p.survive&(1u<<count))!=0u){dst[i]=1u;}else{dst[i]=select(0u,p.states-1u,p.states>2u);}}
- else{dst[i]=select(0u,1u,(p.birth&(1u<<count))!=0u);}
-}`;
+
+fn idx(x: u32, y: u32, z: u32) -> u32 {
+    return x + p.n * (y + p.n * z);
+}
+
+@compute @workgroup_size(4, 4, 4)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let n = p.n;
+    let x = id.x;
+    let y = id.y;
+    let z = id.z;
+    if (x >= n || y >= n || z >= n) {
+        return;
+    }
+    let i = idx(x, y, z);
+    let state = src[i];
+
+    // Refractory decay counts down to empty; decaying cells are never reborn.
+    if (state > 2u) {
+        dst[i] = state - 1u;
+        return;
+    }
+    if (state == 2u) {
+        dst[i] = 0u;
+        return;
+    }
+
+    var count = 0u;
+    for (var dz: i32 = -1; dz <= 1; dz++) {
+        for (var dy: i32 = -1; dy <= 1; dy++) {
+            for (var dx: i32 = -1; dx <= 1; dx++) {
+                if (dx == 0 && dy == 0 && dz == 0) {
+                    continue;
+                }
+                // Von Neumann: the six face neighbours only.
+                if (p.moore == 0u && abs(dx) + abs(dy) + abs(dz) != 1) {
+                    continue;
+                }
+                var X = i32(x) + dx;
+                var Y = i32(y) + dy;
+                var Z = i32(z) + dz;
+                if (p.wrap == 1u) {
+                    X = (X + i32(n)) % i32(n);
+                    Y = (Y + i32(n)) % i32(n);
+                    Z = (Z + i32(n)) % i32(n);
+                }
+                if (X >= 0 && Y >= 0 && Z >= 0 && X < i32(n) && Y < i32(n) && Z < i32(n)) {
+                    if (src[idx(u32(X), u32(Y), u32(Z))] == 1u) {
+                        count++;
+                    }
+                }
+            }
+        }
+    }
+
+    // birth and survive are bit masks: bit k set means k live neighbours qualify.
+    if (state == 1u) {
+        if ((p.survive & (1u << count)) != 0u) {
+            dst[i] = 1u;
+        } else {
+            dst[i] = select(0u, p.states - 1u, p.states > 2u);
+        }
+    } else {
+        dst[i] = select(0u, 1u, (p.birth & (1u << count)) != 0u);
+    }
+}
+`;

@@ -73,8 +73,12 @@ src/render/voxel.ts         public voxel geometry facade
 src/render/voxel-mesher.ts  shared voxel mesh and material implementation
 src/render/voxel-shapes.ts  macro-voxel shape builders
 src/app/emblem.ts           splash emblem SVG renderer
-index.html, src/styles.css  app shell, splash and responsive layout
-src/components/             shared dialogs, form controls and theme tokens
+index.html                  app shell, help dialog and splash markup
+src/styles/app.css          app shell, splash and responsive layout
+src/styles/theme.css        theme tokens (data-theme tables)
+src/styles/form-controls.css, topbar.css, setup-panel.css, dialog.css
+                            component styles, each with its own skinning tokens
+src/components/             shared dialog component
 ```
 
 `src/automata/` contains the simulation engine and rendering features. DOM responsibilities live in
@@ -161,10 +165,15 @@ initialization fails.
 
 ## 11. Input and UI
 
-The interface is defined in `index.html`; `src/styles.css` handles layout, while `src/components/`
-owns shared widget styles, dialogs, and theme tokens. The default palette is selected by the
-document's `data-theme` attribute. Add themes by defining the same CSS custom properties in
-`theme.css`, and keep component styles based on those tokens. `controls.ts` binds UI events and
+The interface is defined in `index.html`. All CSS lives in `src/styles/`, imported in cascade order
+by `src/main.ts`: `app.css` handles layout and the splash, `theme.css` holds the theme tokens, and
+each component has its own file (`form-controls.css` for every field, `topbar.css`,
+`setup-panel.css`, `dialog.css`). The default palette is selected by the document's `data-theme`
+attribute. Add themes by defining the same `--theme-*` custom properties in `theme.css`; to reskin
+one component, override its own tokens (`--field-*`, `--topbar-*`, `--panel-*`) for that theme. The
+top bar shows the live run: generation, occupied voxels, the last step's births / deaths and time,
+the active rule, status and compute backend. The setup panel collapses to a rail (to its header on
+phones), and the top bar's help button opens the setup guide. `controls.ts` binds UI events and
 keyboard shortcuts. The 3D stage supports drag-to-orbit, click-to-paint, and wheel zoom. Keep labels
 accessible and insert dynamic text with `textContent`.
 
@@ -177,7 +186,7 @@ npm run build
 ```
 
 `npm run check` runs deterministic headless assertions for simulation rules, seeds, spatial
-movement, chunk serialization, and retained difficulty and device-tier helpers. There is no
+movement, chunk serialization, the session's reset, and the retained device-tier helpers. There is no
 configured browser smoke-test script. Run `npm run build` for entry-point and bundle validation.
 
 ## 13. GPU compute and performance

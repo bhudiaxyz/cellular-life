@@ -34,6 +34,16 @@ export class SimulationView {
                 ? "Decaying"
                 : "Paused";
         requireElement<HTMLButtonElement>("#run").textContent = state.running ? "Ⅱ Pause" : "▶ Run";
+        const last = state.lastStep;
+        requireElement<HTMLElement>("#change").textContent = last
+            ? `+${last.born.toLocaleString()} / −${last.died.toLocaleString()}`
+            : "—";
+        requireElement<HTMLElement>("#step-time").textContent = last ? `${last.ms.toFixed(1)} ms` : "—";
+        const rule = state.rule;
+        requireElement<HTMLElement>("#rule-summary").textContent =
+            state.simulationMode === "spatial"
+                ? (state.program?.name ?? "Spatial matter")
+                : `B${rule.birth.join(",")}/S${rule.survive.join(",")}${rule.states > 2 ? `/${rule.states}` : ""} · ${rule.name}`;
         this.renderer.update(state.cells, state.size, state.simulationMode === "spatial");
     }
 

@@ -203,52 +203,6 @@ export function faceGeometry(f: FaceSet, scale: number) {
 export const SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
 export const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
-/**
- * Wind on trees and undergrowth: the same materials, bending each instance from its foot by the
- * square of the height, in gusts that roll across the island. uSway: tip lean per unit height²
- * (0 under reduced motion); uTime: seconds; uWind: the world-space direction.
- */
-export const SWAY_UNIFORMS = {
-    uTime: { value: 0 },
-    uSway: { value: 0.022 },
-    uWind: { value: new THREE.Vector2(1, 0.3).normalize() },
-    /** Seasons: a tint on swaying plants (render/view.ts sets it per frame; white = none). */
-    uSeason: { value: new THREE.Color(1, 1, 1) },
-};
-/** Patch a material with wind sway and optional seasonal tint support. */
-function swaying<M extends THREE.Material>(m: M, season = false): M {
-    m.onBeforeCompile = (sh) => {
-        Object.assign(sh.uniforms, SWAY_UNIFORMS);
-        // The season tints lit plants only; glowing parts keep their colour.
-        if (season)
-            sh.fragmentShader = sh.fragmentShader
-                .replace("#include <common>", "#include <common>\nuniform vec3 uSeason;")
-                .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= uSeason;");
-        sh.vertexShader = sh.vertexShader
-            .replace(
-                "#include <common>",
-                "#include <common>\nuniform float uTime;\nuniform float uSway;\nuniform vec2 uWind;"
-            )
-            .replace(
-                "#include <begin_vertex>",
-                /* glsl */ `#include <begin_vertex>
-                #ifdef USE_INSTANCING
-                    vec2 root = instanceMatrix[3].xz;
-                    float h = max(position.y, 0.0);
-                    float gust = 0.55 + 0.45 * sin(uTime * 0.4 - dot(root, uWind) * 0.12);
-                    float ph = uTime * 1.7 + root.x * 0.37 + root.y * 0.23;
-                    float lean = uSway * h * h * gust * (0.6 + 0.4 * sin(ph) + 0.15 * sin(ph * 2.7));
-                    // Lean in world space: undo the instance's turn and scale.
-                    mat3 r = mat3(instanceMatrix);
-                    transformed += transpose(r) * vec3(uWind.x, 0.0, uWind.y) * lean / dot(r[0], r[0]);
-                #endif`
-            );
-    };
-    return m;
-}
-export const SWAY = swaying(SOLID.clone(), true);
-export const SWAY_GLOW = swaying(GLOW.clone());
-
 /** Lit + glow meshes for a set of boxes, at voxel size `scale`, shifted by `offset` voxels. */
 export function partMesh(boxes: Box[], scale: number, offset: number[] = [0, 0, 0]) {
     const g = new THREE.Group();

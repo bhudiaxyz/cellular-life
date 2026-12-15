@@ -10,7 +10,7 @@
  * Highlights
  *   - Reuses the static dialog shell and writes dynamic content with textContent.
  *
- * See also: dialog.css, index.html.
+ * See also: styles/dialog.css, index.html.
  */
 /** Open the shared message dialog with a title and plain-text message. */
 export function showMessageDialog(title: string, message: string) {

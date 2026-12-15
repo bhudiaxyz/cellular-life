@@ -17,71 +17,9 @@ body {
     display: flex;
     flex-direction: column;
 }
-.topbar {
-    height: 72px;
-    flex: none;
-    display: flex;
-    align-items: center;
-    padding: 0 26px;
-    border-bottom: 1px solid;
-    gap: 28px;
-}
-.brand {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    text-decoration: none;
-    font-size: 13px;
-    font-weight: 800;
-    letter-spacing: 1.2px;
-}
-.brand b {
-    color: var(--accent);
-}
-.brand-mark {
-    font-size: 24px;
-    color: var(--accent);
-}
-.brand small {
-    font:
-        10px "DM Mono",
-        monospace;
-    border-left: 1px solid #34485a;
-    padding-left: 12px;
-    margin-left: 5px;
-    letter-spacing: 1px;
-}
-.top-stats {
-    display: flex;
-    gap: 34px;
-    margin-left: auto;
-}
-.top-stats div {
-    display: grid;
-    gap: 1px;
-}
-.top-stats small,
-.panel-head small {
-    font:
-        9px "DM Mono",
-        monospace;
-    letter-spacing: 1.3px;
-}
-.top-stats strong {
-    font:
-        600 15px "DM Mono",
-        monospace;
-}
-.top-stats div:last-child strong {
-    font:
-        11px Manrope,
-        sans-serif;
-    color: var(--accent);
-    padding-top: 3px;
-}
 .workspace {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 350px;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 0;
     flex: 1;
     min-height: 0;
@@ -99,7 +37,10 @@ body {
     overflow: hidden;
     border: 1px solid;
 }
+/* Out of flow: the drawing buffer's size must never feed back into the layout that sizes it. */
 .world-canvas {
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100%;
     height: 100%;
@@ -124,6 +65,56 @@ body {
     background: var(--accent);
     box-shadow: 0 0 10px var(--accent);
     margin-right: 7px;
+}
+/* The pan pad: a plus of arrow buttons round a centre button, over the view's lower-left corner. */
+.pan-pad {
+    --pan-button: 30px;
+    position: absolute;
+    z-index: 2;
+    left: 16px;
+    bottom: 16px;
+    display: grid;
+    grid-template-columns: repeat(3, var(--pan-button));
+    grid-template-rows: repeat(3, var(--pan-button));
+    gap: 3px;
+}
+.pan-pad button {
+    width: var(--pan-button);
+    height: var(--pan-button);
+    padding: 0;
+    font-size: 11px;
+    line-height: 1;
+    opacity: 0.82;
+}
+.pan-pad button:hover,
+.pan-pad button:focus-visible {
+    opacity: 1;
+}
+.pan-pad [data-pan="up"] {
+    grid-column: 2;
+}
+.pan-pad [data-pan="left"] {
+    grid-column: 1;
+    grid-row: 2;
+}
+.pan-pad [data-pan="centre"] {
+    grid-column: 2;
+    grid-row: 2;
+    font-size: 8px;
+}
+.pan-pad [data-pan="right"] {
+    grid-column: 3;
+    grid-row: 2;
+}
+.pan-pad [data-pan="down"] {
+    grid-column: 2;
+    grid-row: 3;
+}
+/* Touch: finger-sized buttons. */
+@media (pointer: coarse) {
+    .pan-pad {
+        --pan-button: 40px;
+    }
 }
 .axis-legend {
     position: absolute;
@@ -170,142 +161,21 @@ body {
 .speed-control span {
     width: 55px;
 }
-.sidebar {
-    overflow: auto;
-    border-left: 1px solid;
-    padding: 22px 20px 26px;
-}
-.panel-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 20px;
-}
-.panel-head h1 {
-    font-size: 19px;
-    margin: 3px 0 0;
-    letter-spacing: -0.5px;
-}
-.control-group {
-    border-top: 1px solid;
-    padding: 16px 0 17px;
-    display: grid;
-    gap: 12px;
-}
-.group-title {
-    font:
-        10px "DM Mono",
-        monospace;
-    letter-spacing: 1.1px;
-    margin-bottom: 1px;
-}
-.group-title span {
-    margin-right: 7px;
-}
-.control-group > label,
-.rule-fields label {
-    display: grid;
-    gap: 6px;
-    font-size: 11px;
-    font-weight: 600;
-}
-.range-label {
-    display: flex !important;
-    align-items: center;
-    justify-content: space-between;
-}
-input[type="range"] {
-    width: 100%;
-}
-.range-ends {
-    display: flex;
-    justify-content: space-between;
-    font:
-        9px "DM Mono",
-        monospace;
-    margin-top: -8px;
-}
-.rule-fields {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 9px;
-}
-.hint {
-    font-size: 10px;
-    line-height: 1.5;
-    margin: 0;
-}
-.palette-note {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-}
-.palette-note i {
-    width: 15px;
-    height: 15px;
-    border-radius: 3px;
-    background: #5aae3e;
-}
-.palette-note i:nth-child(2) {
-    background: #c8a878;
-}
-.palette-note i:nth-child(3) {
-    background: #8c8478;
-}
-.palette-note i:nth-child(4) {
-    background: #3a7f45;
-}
-.palette-note i:nth-child(5) {
-    background: #e8c77b;
-}
-.palette-note span {
-    font:
-        9px "DM Mono",
-        monospace;
-    margin-left: 5px;
-}
-.button-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-}
-.button-grid .wide {
-    grid-column: 1/-1;
-}
-.help-panel {
-    display: none;
-    padding: 12px;
-    font-size: 10px;
-    line-height: 1.6;
-}
-.help-panel.open {
-    display: block;
-}
-.help-panel p {
-    margin: 5px 0 0;
-}
-footer {
-    height: 30px;
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 24px;
-    border-top: 1px solid;
-    font:
-        9px "DM Mono",
-        monospace;
-    letter-spacing: 0.8px;
-}
-footer b {
-    padding: 0 5px;
-}
-@media (max-width: 900px) {
-    .workspace {
-        grid-template-columns: minmax(0, 1fr) 310px;
+/* Narrow phones: the transport buttons share one row, the speed control takes the next. */
+@media (max-width: 480px) {
+    .transport {
+        height: auto;
+        flex-wrap: wrap;
     }
-    .sidebar {
-        padding: 18px 15px;
+    .transport button {
+        flex: 1;
+    }
+    .transport-spacer {
+        display: none;
+    }
+    .speed-control {
+        width: 100%;
+        justify-content: flex-end;
     }
 }
 @media (max-width: 680px) {
@@ -315,22 +185,6 @@ footer b {
     .app-shell {
         height: auto;
         min-height: 100dvh;
-    }
-    .topbar {
-        height: 60px;
-        padding: 0 14px;
-    }
-    .brand small {
-        display: none;
-    }
-    .top-stats {
-        gap: 12px;
-    }
-    .top-stats small {
-        font-size: 8px;
-    }
-    .top-stats strong {
-        font-size: 12px;
     }
     .workspace {
         display: flex;
@@ -359,31 +213,6 @@ footer b {
     .speed-control {
         font-size: 8px;
     }
-    .sidebar {
-        overflow: visible;
-        border-left: 0;
-        border-top: 1px solid;
-        padding: 18px;
-    }
-    .panel-head {
-        margin-bottom: 10px;
-    }
-    footer {
-        font-size: 7px;
-        padding: 0 10px;
-    }
-}
-
-.button-row {
-    display: flex;
-    gap: 8px;
-    margin-top: 8px;
-}
-.hint {
-    display: block;
-    font-size: 11px;
-    line-height: 1.5;
-    margin-top: 7px;
 }
 
 #boot {

@@ -2,19 +2,19 @@
  * check — deterministic headless checks for the cellular automata app. `npm run check`.
  *
  * Purpose
- *   Exercise the pure simulation, rule, seed, difficulty and GPU-tier modules without a browser.
+ *   Exercise the pure simulation, rule, seed, session and GPU-tier modules without a browser.
  *
  * See also: src/automata/, src/core/, scripts/ts-resolve.mjs.
  */
 import { ChunkedVoxelWorld } from "../src/automata/chunked-world.ts";
-import { step, stepSpatial, makeSeed, index3, importSeed } from "../src/automata/engine.ts";
+import { step, stepSpatial, makeSeed, index3, importSeed, generationChange } from "../src/automata/engine.ts";
 import { stepProgram } from "../src/automata/advanced-spatial.ts";
 import { parseRuleProgram, EXAMPLE_PROGRAM, toLifeRule } from "../src/automata/rule-language.ts";
 import { MATERIAL_ID } from "../src/automata/reactions.ts";
 import { tickChunkedWorld } from "../src/automata/world-simulation.ts";
 import { lifeStep, LIFE_N, PULSAR } from "../src/core/life.ts";
+import { SimulationSession } from "../src/app/simulation-session.ts";
 import { classifyGpu, TIER_SETTINGS } from "../src/render/tier.ts";
-import { dailyN, difficulty, scoreFor, starsFor, todaySeed, worldSize } from "../src/core/difficulty.ts";
 
 let failed = 0;
 function ok(condition: unknown, message: string) {
@@ -131,24 +131,6 @@ ok(invalidSeedRejected, "seed: invalid cell states are rejected");
     );
 }
 
-// Difficulty endpoints, daily date stability and score thresholds.
-ok(difficulty(0).band === 1 && difficulty(99).t === 1, "difficulty: curve reaches its final band");
-ok(
-    difficulty(25, 1).band === 4 && difficulty(25, 1).size === difficulty(25).size,
-    "difficulty: mode shifts band, not island size"
-);
-ok(worldSize(0) === 36 && worldSize(99) <= 48, "difficulty: island size stays within its configured range");
-ok(todaySeed(new Date(2026, 0, 1)) === todaySeed(new Date(2026, 0, 1)), "daily: date seed is stable");
-ok(dailyN(20260101) >= 20 && dailyN(20260101) < 60, "daily: selected world is in its configured range");
-ok(
-    starsFor({ won: true, time: 20, par: 30, byWonder: false, lost: 0 }) === 3,
-    "score: a fast clean win earns three stars"
-);
-ok(
-    scoreFor({ won: false, time: 1, par: 30, byWonder: true, lost: 0, band: 1, era: 2 }) === 0,
-    "score: a loss earns no points"
-);
-
 // Representative GPU classification and low-tier constraints.
 ok(
     classifyGpu({ renderer: "ANGLE (NVIDIA GeForce RTX 3070)", mobile: false, cores: 16 }) === "high",
@@ -162,6 +144,37 @@ ok(
     TIER_SETTINGS["very-low"].sub === 1 && TIER_SETTINGS["very-low"].maxFps === 30,
     "tier: very-low limits rendering cost"
 );
+
+// Reset: back to the seed (including cells painted at generation 0) after stepping, and only Clear
+// or a new seed replaces it.
+{
+    const session = new SimulationSession();
+    session.initializeSeed();
+    session.toggleCell(0, 1);
+    const seed = session.snapshot.cells.slice();
+    session.oneStep();
+    session.oneStep();
+    const stepped = session.snapshot.generation === 2 && !session.snapshot.cells.every((v, i) => v === seed[i]);
+    session.restart();
+    const restored = session.snapshot.generation === 0 && session.snapshot.cells.every((v, i) => v === seed[i]);
+    session.toggleCell(1, 1);
+    session.restart();
+    const painted = session.snapshot.cells[1] === 1;
+    const cleared = session.snapshot.lastStep === null;
+    session.reset();
+    session.restart();
+    ok(
+        stepped && restored && painted && cleared && session.snapshot.cells.every((v) => v === 0),
+        "session: reset returns to the current seed at generation 0"
+    );
+    session.dispose();
+}
+
+// Generation change: births are cells newly alive, deaths are live cells that decay or empty.
+{
+    const change = generationChange(Uint8Array.from([0, 1, 1, 2, 0]), Uint8Array.from([1, 1, 3, 0, 0]));
+    ok(change.born === 1 && change.died === 1, "life: generation change counts births and deaths");
+}
 
 if (failed) {
     console.error(`${failed} check(s) failed`);

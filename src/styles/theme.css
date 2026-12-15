@@ -29,6 +29,8 @@
     --theme-radius-small: 6px;
     --theme-radius-medium: 10px;
     --theme-radius-large: 14px;
+    --theme-font-ui: Manrope, system-ui, sans-serif;
+    --theme-font-mono: "DM Mono", ui-monospace, monospace;
 }
 
 :root {
@@ -74,30 +76,9 @@ body {
     background: var(--theme-text-muted);
 }
 
-.topbar {
-    border-color: var(--theme-border);
-    background: color-mix(in srgb, var(--theme-page) 92%, transparent);
-}
-
-.brand,
-.top-stats strong {
-    color: var(--theme-text);
-}
-
-.brand small,
-.top-stats small,
-.panel-head small,
 .stage-dim,
-.speed-control,
-.range-ends,
-.hint,
-.palette-note span,
-footer {
+.speed-control {
     color: var(--theme-text-muted);
-}
-
-.brand small {
-    border-color: var(--theme-border-strong);
 }
 
 .stage #viewport {
@@ -108,7 +89,6 @@ footer {
 }
 
 .stage-label,
-.group-title,
 .axis-legend span {
     color: var(--theme-text-secondary);
 }
@@ -128,36 +108,11 @@ footer {
     border-color: var(--theme-axis-z);
 }
 
-.sidebar {
-    border-color: var(--theme-border);
-    background: linear-gradient(180deg, var(--theme-surface-raised), var(--theme-page));
-}
-
-.control-group,
-footer {
-    border-color: var(--theme-border);
-}
-
-footer b {
-    color: var(--theme-accent);
-}
-
 .speed-control span {
     color: var(--theme-text);
 }
 
-.control-group > label,
-.rule-fields label {
-    color: var(--theme-text-secondary);
-}
-
-.help-panel {
-    color: var(--theme-text-secondary);
-}
-
-#compute-status,
-.group-title span,
-.range-label b {
+#compute-status {
     color: var(--theme-accent);
 }
 

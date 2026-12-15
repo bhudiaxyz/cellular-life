@@ -23,13 +23,21 @@ Instructions for coding agents working in this repository. Explicit user instruc
 - `src/core/life.ts`, `src/core/colors.ts`, and `src/core/palette.ts` support the splash and active
   automata visuals.
 - `src/render/voxel.ts` is the public facade for `voxel-mesher.ts` and `voxel-shapes.ts`.
-- `index.html` and `src/styles.css` define the app shell, splash, and responsive layout.
-- `src/components/` contains shared UI components, themed controls, dialogs, and the default theme tokens.
-- Some modules in `src/fx/`, `src/store/`, `src/player/`, and portions of `src/core/` and `src/render/`
-  are retained from an earlier game implementation and are not connected to the current app flow.
+- `index.html` and `src/styles/app.css` define the app shell, splash, and responsive layout.
+- `src/styles/` holds all CSS, imported in cascade order by `src/main.ts`: `app.css` (layout and
+  splash), `theme.css` (theme tokens), then the components `form-controls.css` (fields),
+  `topbar.css`, `setup-panel.css` and `dialog.css`. Each component reads the theme tokens through
+  its own `--field-*`, `--topbar-*` or `--panel-*` tokens; skin a theme by overriding those.
+- `src/components/` contains shared UI components (the message dialog); their styles are in `src/styles/`.
+- Portions of `src/core/` and `src/render/` (`tier.ts`, `performance.ts`) are
+  retained from an earlier game implementation and are not connected to the current app flow.
   Confirm actual imports and callers before extending them.
 - `npm run check` imports TypeScript modules directly for headless checks. Avoid syntax unsupported
   by the configured Node type-stripping path in files reached by that script.
+
+- Idle frame loop (`app/app.ts`): the loop stops when the simulation is paused and nothing has
+  changed for `SETTLE_MS`. Anything that changes the view from outside a wake event (input, resize,
+  a published generation, tab return) must call `wake()`.
 
 ## Working
 
