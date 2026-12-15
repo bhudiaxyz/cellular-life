@@ -14,6 +14,8 @@
  *
  * See also: renderer.ts.
  */
+import { clamp } from "../core/math";
+
 export interface OrbitState {
     dragging: boolean;
     x: number;
@@ -23,10 +25,11 @@ export interface OrbitState {
     radius: number;
 }
 
+/** The orbit's polar limits: the camera never reaches straight above or below the target. */
+export const MIN_PHI = 0.12,
+    MAX_PHI = Math.PI - MIN_PHI;
 const DRAG_THRESHOLD = 4,
     ORBIT_SENSITIVITY = 0.006,
-    MIN_PHI = 0.12,
-    MAX_PHI = Math.PI - MIN_PHI,
     MIN_RADIUS = 8,
     MAX_RADIUS = 240,
     ZOOM_SENSITIVITY = 0.001;
@@ -56,7 +59,7 @@ export class OrbitControls {
 
     /** Scale the orbit radius by a factor, within the zoom limits. */
     private zoom(factor: number) {
-        this.state.radius = Math.max(MIN_RADIUS, Math.min(MAX_RADIUS, this.state.radius * factor));
+        this.state.radius = clamp(this.state.radius * factor, MIN_RADIUS, MAX_RADIUS);
     }
 
     /**
@@ -124,7 +127,7 @@ export class OrbitControls {
                 if (panning) this.onPan(dx, dy);
                 else {
                     this.state.theta -= dx * ORBIT_SENSITIVITY;
-                    this.state.phi = Math.max(MIN_PHI, Math.min(MAX_PHI, this.state.phi + dy * ORBIT_SENSITIVITY));
+                    this.state.phi = clamp(this.state.phi + dy * ORBIT_SENSITIVITY, MIN_PHI, MAX_PHI);
                 }
             },
             { signal }

@@ -12,6 +12,7 @@
  *
  * See also: engine.ts, life.ts, rules.ts.
  */
+import { rng } from "../core/math";
 import { index3, prepareSparseIndex } from "./life";
 import type { NeighbourOffset, Neighbourhood, Rule } from "./rules";
 
@@ -36,12 +37,7 @@ export interface SeedData {
 /** Generate a deterministic lattice for the selected seed pattern and parameters. */
 export function makeSeed(size: number, kind: SeedKind = "sphere", density = 0.22, seed = 12345): Uint8Array {
     const cells = new Uint8Array(size ** 3);
-    let s = seed >>> 0;
-    /** Advance the local seeded generator and return a uniform sample. */
-    const rand = () => {
-        s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-        return s / 4294967296;
-    };
+    const rand = rng(seed);
     const c = (size - 1) / 2,
         radius = size * 0.34;
     for (let z = 0; z < size; z++)

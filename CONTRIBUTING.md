@@ -198,11 +198,18 @@ fallback explicit and testable.
 The renderer chooses voxel detail by camera distance and caps device pixel ratio. Changes to GPU
 resource allocation must have a matching disposal path.
 
+The frame loop idles to save battery and heat on phones and tablets (`app/app.ts`). The scene has
+no time-based animation, so it only changes with input, a resize or a published generation. While
+the simulation is paused, the loop draws for `SETTLE_MS` after the last of those, then stops
+scheduling frames. `wake()` restarts it on pointer, wheel, key, touch and resize events, every
+published session change, a return to the tab and a restored WebGL context. A hidden tab pauses
+stepping, and the simulation resumes when the tab is shown again.
+
 ## 14. Retained modules
 
-Some code remains from the repository's earlier island-game implementation, including optional
-audio, cloud, particle, score-storage, device-tier, and campaign-rule modules. They are not wired
-into the current app flow. Verify imports and callers before treating a retained module as active
+Some code remains from the repository's earlier island-game implementation, chiefly the device
+tiers and frame-time governor in `src/render/tier.ts` and `performance.ts`. They are not wired into
+the current app flow. Verify imports and callers before treating a retained module as active
 architecture or adding new UI behavior to it.
 
 ## 15. Browser lifecycle

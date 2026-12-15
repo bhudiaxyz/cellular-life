@@ -14,6 +14,7 @@
  */
 import { ChunkedVoxelWorld } from "./chunked-world";
 import { applyReactions, MATERIAL_ID, type Reaction } from "./reactions";
+
 /** One deterministic tick for an unbounded sparse world. Sand falls; water falls then flows;
  * material reactions are evaluated against the previous generation and committed together. */
 export function tickChunkedWorld(

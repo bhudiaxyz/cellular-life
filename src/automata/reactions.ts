@@ -13,6 +13,7 @@
  * See also: chunked-world.ts, world-simulation.ts, advanced-spatial.ts.
  */
 import { ChunkedVoxelWorld } from "./chunked-world";
+
 export type Material = "air" | "life" | "sand" | "water" | "stone" | "algae" | "crystal" | "fire" | "ash";
 export const MATERIAL_ID: Record<Material, number> = {
     air: 0,

@@ -13,6 +13,7 @@
  * See also: rules.ts, life.ts, app.ts.
  */
 import type { EngineConfig } from "./rules";
+
 export class WebGPUAutomata {
     private device: any;
     private pipeline: any;

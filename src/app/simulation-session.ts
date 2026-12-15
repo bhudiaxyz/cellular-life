@@ -29,6 +29,7 @@ import {
     type SeedKind,
 } from "../automata/engine";
 import { WebGPUAutomata } from "../automata/gpu";
+import { clamp } from "../core/math";
 import { parseRuleProgram, toLifeRule, type Program } from "../automata/rule-language";
 import { stepProgram } from "../automata/advanced-spatial";
 
@@ -171,7 +172,7 @@ export class SimulationSession {
             name: "Custom",
             birth: parse(birthText),
             survive: parse(surviveText),
-            states: Math.max(2, Math.min(8, Number(statesText) || 2)),
+            states: clamp(Number(statesText) || 2, 2, 8),
         };
         this.publish();
     }

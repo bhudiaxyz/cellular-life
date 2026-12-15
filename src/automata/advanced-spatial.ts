@@ -15,6 +15,7 @@
 import type { Program, RuleStatement } from "./rule-language";
 import { MATERIAL_ID } from "./reactions";
 import { index3 } from "./life";
+
 const OFFSETS: readonly [number, number, number][] = [
     [1, 0, 0],
     [-1, 0, 0],

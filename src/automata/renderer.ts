@@ -19,7 +19,8 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { voxelFaces, faceGeometry, setVoxelDetail, SOLID, voxelHash } from "../render/voxel";
 import { getPalette, getPaletteNames } from "./palettes";
-import { OrbitControls, type OrbitState } from "./orbit-controls";
+import { MAX_PHI, MIN_PHI, OrbitControls, type OrbitState } from "./orbit-controls";
+import { clamp } from "../core/math";
 
 const GRID_SIZE = 120;
 /**
@@ -291,7 +292,7 @@ export class AutomataRenderer {
     /** Position the camera from the orbit-control state. */
     private updateCamera() {
         const c = this.controls;
-        const p = Math.max(0.12, Math.min(Math.PI - 0.12, c.phi));
+        const p = clamp(c.phi, MIN_PHI, MAX_PHI);
         this.camera.position.set(
             c.target.x + c.radius * Math.sin(p) * Math.sin(c.theta),
             c.target.y + c.radius * Math.cos(p),
