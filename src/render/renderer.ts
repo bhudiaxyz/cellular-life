@@ -94,10 +94,34 @@ const CLOUD_DETAIL_CAP = 2;
 const DECAY_GLOW = 0.14;
 /** One press of a pan button moves the view by this share of its height. */
 const PAN_STEP = 0.12;
+/** The camera's vertical field of view in degrees, and where it starts before the first fit. */
+const CAMERA_FOV = 42,
+    CAMERA_START = [25, 25, 34] as const;
+/** Hemisphere (sky / ground) fill light, and the floor shadow's opacity. */
+const SKY_FILL = 0.35,
+    SHADOW_OPACITY = 0.5;
+/** The gap between the lattice's base, the grid, the shadow plane and the reflector, in world units. */
+const FLOOR_GAP = 0.02;
+/**
+ * Non-live cells' size as a share of a cell: spatial matter and freshly decaying cells at SETTLED,
+ * shrinking to SPENT at the last decay state; the glow shell is SHELL times the cell, brightest
+ * just after dying and GLOW_MIN at the end.
+ */
+const DECAY = { settled: 0.88, spent: 0.66, shell: 1.27, glowMin: 0.4 } as const;
+/** Newborn cells grow in from this share of their size. */
+const NEWBORN_SCALE = 0.45;
+/** Orbit radii beyond which the cell mesh drops to detail 0, and to 1; nearer is 2. */
+const LOD_FAR = 35,
+    LOD_MID = 16;
+/** Camera fit: the share of the remaining distance eased per frame, and when it counts as there. */
+const FIT_EASE = 0.18,
+    FIT_SNAP = 0.05;
+/** The lowest pixel ratio the budget may drop to. */
+const MIN_DPR = 0.5;
 
 export class AutomataRenderer {
     readonly scene = new THREE.Scene();
-    readonly camera = new THREE.PerspectiveCamera(42, 1, 0.1, 1000);
+    readonly camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, 1000);
     readonly renderer: THREE.WebGLRenderer;
     private composer: EffectComposer;
     onCellClick: ((index: number) => void) | null = null;
@@ -211,7 +235,7 @@ export class AutomataRenderer {
         this.scene.fog = new THREE.FogExp2(SCENE.background, 0.008);
         // Dim sky fill, so cells read by the shadows they cast on each other; a lighter ground bounce
         // keeps undersides green rather than black.
-        this.scene.add(new THREE.HemisphereLight(SCENE.sky, SCENE.ground, 0.35));
+        this.scene.add(new THREE.HemisphereLight(SCENE.sky, SCENE.ground, SKY_FILL));
         const key = new THREE.DirectionalLight(SCENE.keyLight, 4);
         key.castShadow = tier.shadowMap > 0;
         key.shadow.mapSize.set(tier.shadowMap, tier.shadowMap);
@@ -261,7 +285,7 @@ export class AutomataRenderer {
         this.scene.add(this.decayMesh);
         this.shadowPlane = new THREE.Mesh(
             new THREE.PlaneGeometry(1, 1),
-            new THREE.ShadowMaterial({ color: SCENE.shadow, opacity: 0.5 })
+            new THREE.ShadowMaterial({ color: SCENE.shadow, opacity: SHADOW_OPACITY })
         );
         this.shadowPlane.rotation.x = -Math.PI / 2;
         this.shadowPlane.receiveShadow = true;
@@ -280,7 +304,7 @@ export class AutomataRenderer {
         }
         this.grid = new THREE.GridHelper(1, 1);
         this.scene.add(this.grid);
-        this.camera.position.set(25, 25, 34);
+        this.camera.position.set(...CAMERA_START);
         this.orbitControls = new OrbitControls(
             this.canvas,
             (event) => this.pickCell(event),
@@ -408,7 +432,8 @@ export class AutomataRenderer {
                     // Decay age: 1 just after dying, 0 at the last decay state.
                     const decaying = s > 1 && !spatial,
                         age = decaying ? (s - 2) / Math.max(1, maxState - 2) : 1;
-                    const scale = s > 1 ? (spatial ? 0.88 : 0.66 + 0.22 * age) : 1;
+                    const scale =
+                        s > 1 ? (spatial ? DECAY.settled : DECAY.spent + (DECAY.settled - DECAY.spent) * age) : 1;
                     const unitScale = macro ? 1 : 1 / MICRO_PER_MACRO,
                         worldX = world(x),
                         worldY = world(y),
@@ -438,9 +463,9 @@ export class AutomataRenderer {
                     if (macro) macroCount++;
                     else count++;
                     if (decaying) {
-                        this.place(worldX, worldY, worldZ, unitScale, scale * 1.27);
+                        this.place(worldX, worldY, worldZ, unitScale, scale * DECAY.shell);
                         this.decayMesh.setMatrixAt(glowCount, this.dummy.matrix);
-                        this.color.setHex(this.palette.glow).multiplyScalar(0.4 + 0.6 * age);
+                        this.color.setHex(this.palette.glow).multiplyScalar(DECAY.glowMin + (1 - DECAY.glowMin) * age);
                         this.decayMesh.setColorAt(glowCount, this.color);
                         glowCount++;
                     }
@@ -494,7 +519,7 @@ export class AutomataRenderer {
         this.updateCamera();
         this.clouds?.position.copy(this.camera.position);
         const radius = this.controls.radius;
-        let lod = Math.min(radius > 35 ? 0 : radius > 16 ? 1 : 2, this.maxLod);
+        let lod = Math.min(radius > LOD_FAR ? 0 : radius > LOD_MID ? 1 : 2, this.maxLod);
         // Big lattices step down a level of detail to stay within the tier's triangle budget.
         const macroTris = this.macroMesh.count * this.macroTris;
         while (lod > 0 && macroTris + this.mesh.count * this.lodTris[lod] > this.tier.triBudget) lod--;
@@ -502,8 +527,8 @@ export class AutomataRenderer {
         if (this.moving.length) this.animateTransition(now);
         if (this.fitAt) {
             // Ease the orbit distance to frame a resized lattice.
-            this.controls.radius += (this.fitRadius - this.controls.radius) * 0.18;
-            if (Math.abs(this.fitRadius - this.controls.radius) < 0.05 || now - this.fitAt > FIT_MS) this.fitAt = 0;
+            this.controls.radius += (this.fitRadius - this.controls.radius) * FIT_EASE;
+            if (Math.abs(this.fitRadius - this.controls.radius) < FIT_SNAP || now - this.fitAt > FIT_MS) this.fitAt = 0;
         }
         if (this.bokeh) {
             // Close-up only: focus on the orbit target, so the near and far cells soften.
@@ -592,7 +617,7 @@ export class AutomataRenderer {
         const w = this.canvas.clientWidth || innerWidth,
             h = this.viewHeight();
         const dpr = Math.max(
-            0.5,
+            MIN_DPR,
             Math.min(devicePixelRatio || 1, this.tier.dprCap, Math.sqrt(this.tier.maxPixels / (w * h)))
         );
         this.renderer.setPixelRatio(dpr);
@@ -637,7 +662,7 @@ export class AutomataRenderer {
                 m[k + 2],
                 m[k + 3],
                 m[k + 5],
-                Math.max(m[k + 4] ? 0.45 + 0.55 * eased : 1 - eased, 1e-4),
+                Math.max(m[k + 4] ? NEWBORN_SCALE + (1 - NEWBORN_SCALE) * eased : 1 - eased, 1e-4),
                 Math.max(m[k + 9], 0)
             );
             mesh.setMatrixAt(m[k], this.dummy.matrix);
@@ -700,13 +725,13 @@ export class AutomataRenderer {
         this.grid.geometry.dispose();
         (this.grid.material as THREE.Material).dispose();
         this.grid = new THREE.GridHelper(cells, cells, SCENE.gridCentre, SCENE.gridLines);
-        this.grid.position.y = -macroSize / 2 - 0.02;
+        this.grid.position.y = -macroSize / 2 - FLOOR_GAP;
         this.scene.add(this.grid);
         this.shadowPlane.scale.set(cells, cells, 1);
-        this.shadowPlane.position.y = this.grid.position.y - 0.02;
+        this.shadowPlane.position.y = this.grid.position.y - FLOOR_GAP;
         if (this.reflector) {
             this.reflector.scale.set(cells, cells, 1);
-            this.reflector.position.y = this.shadowPlane.position.y - 0.02;
+            this.reflector.position.y = this.shadowPlane.position.y - FLOOR_GAP;
         }
     }
 

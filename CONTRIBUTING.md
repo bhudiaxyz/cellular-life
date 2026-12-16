@@ -37,7 +37,7 @@ The application has two simulation modes:
 responsibilities:
 
 1. `SimulationSession` owns mutable automata state and simulation actions.
-2. `bindControls` (`features/setup-panel.ts`) builds the `ui/` specs and translates DOM and
+2. `bindControls` (`app/setup-panel.ts`) builds the `ui/` specs and translates DOM and
    keyboard events into session calls, or app actions where the panel, store or renderer is involved.
 3. `SimulationView` (same file) projects read-only session state into controls and the renderer.
 4. `AutomataRenderer` displays the current lattice and reports picked cells.
@@ -48,7 +48,7 @@ should not implement rule logic.
 ## 3. Architecture
 
 Nine layers; each imports only from the layers before it (enforced by `npm run layers`, see
-`scripts/layers.ts` and AGENTS.md "Architecture"). Features never import each other, and `lib/` and
+`scripts/layers.ts` and AGENTS.md "Architecture"). `lib/` and
 `sim/` are pure: no DOM, storage, network or timers.
 
 ```text
@@ -59,18 +59,17 @@ src/sim/          2  pure automata: lattice (micro/macro scale, size limits), ru
 src/compute/      3  gpu.ts, the optional WebGPU Life backend
 src/state/        4  simulation-session.ts: simulation state and stepping, no DOM
 src/components/   5  generic UI: dom.ts (element lookup and creation, full screen), message-dialog.ts,
-                     control-panel.ts, top-bar.ts and help-pages.ts (build UI from specs)
+                     control-panel.ts, top-bar.ts, help-pages.ts and stage-controls.ts (build UI from specs)
 src/store/        6  load / save: seed-files.ts (seed JSON, standalone HTML, PNG, Copy link),
                      rule-link.ts (share-link URL hash), user-presets.ts (presets in localStorage)
 src/render/       7  three.js: renderer.ts, cell-colors.ts (colour modes and per-voxel colour),
                      post-processing.ts (the tier's pass chain), clouds.ts (faint backdrop
                      voxel clouds), voxel.ts (mesher, 3³ macro grouping),
                      orbit-controls.ts, palettes.ts, tier.ts (GPU tier detection and quality settings)
-src/ui/           8  UI as data, no DOM: world-controls.ts, top-bar.ts, help.ts (the specs the
-                     components build)
-src/features/     9  setup-panel.ts (panel / top-bar bindings and view), splash.ts (boot stages
-                     and the voxel emblem)
-src/app/app.ts    9  composition root; src/main.ts is the browser entry
+src/ui/           8  UI as data, no DOM: world-controls.ts, top-bar.ts, help.ts, stage.ts (the specs
+                     the components build); labels.ts (texts for live state), ids.ts
+src/app/         9  app.ts (composition root), setup-panel.ts (panel / top-bar bindings and
+                     view), splash.ts (boot stages and the voxel emblem); src/main.ts is the entry
 db/                  cellular_life.sql: Supabase schema for saved presets (not used by the app yet)
 index.html           small shell: splash, dialogs and empty hosts the code fills
 src/styles/          app.css, theme.css (tokens), form-controls.css, topbar.css, setup-panel.css,
@@ -180,7 +179,7 @@ shading so its 27 micro voxels read as tiles; each voxel also gets a quarter tur
 ## 10. Startup
 
 `index.html` keeps the app shell inert while the splash is visible. `BootScreen`
-(`features/splash.ts`) reports startup stages; `CellularLifeApp` creates the renderer, builds the backdrop clouds in a step of their own (the
+(`app/splash.ts`) reports startup stages; `CellularLifeApp` creates the renderer, builds the backdrop clouds in a step of their own (the
 slowest part of startup, so the progress bar moves while they form), initializes the seed, requests optional WebGPU
 support, and completes startup after the first rendered frame. Before the renderer is created,
 `detectTier()` (`src/render/tier.ts`) probes WebGL 2 and classifies the GPU; without WebGL 2, boot
@@ -206,7 +205,7 @@ any paragraph), and each section's ? opens its own page. In Additional rule sets
 one rule set, without Ctrl / Cmd. Voxel appearance adds Colour by (palette, density, age,
 neighbours, radial, layers), Cell outlines (a shader band on `SOLID`, switched by a uniform), a
 Slice through the x layers, and an optional close-up depth of field on the high tier.
-`features/setup-panel.ts` binds UI events and keyboard shortcuts with `listeners()`, narrowing
+`app/setup-panel.ts` binds UI events and keyboard shortcuts with `listeners()`, narrowing
 select values with `isChoice`. The 3D stage supports
 drag-to-orbit, click-to-paint, wheel zoom down to inside the lattice, and W / S to fly the view
 forward and back. Keep labels accessible and insert dynamic text with `textContent`.

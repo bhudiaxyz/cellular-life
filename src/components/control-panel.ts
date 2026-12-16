@@ -6,7 +6,7 @@
  *   options and limits come from code rather than hand-written HTML.
  *
  * Usage
- *   ui/world-controls.ts describes the World controls; features/setup-panel.ts calls buildPanel
+ *   ui/world-controls.ts describes the World controls; app/setup-panel.ts calls buildPanel
  *   into #setup-body, then binds them, narrowing select values with isChoice.
  *
  * Highlights
@@ -17,7 +17,7 @@
  *     the first option in the spec stays the selected default.
  *   - A section with help gets a ? button (.group-help, data-help = its index) after its title.
  *
- * See also: dom.ts, ../ui/world-controls.ts, ../features/setup-panel.ts, ../styles/setup-panel.css.
+ * See also: dom.ts, ../ui/world-controls.ts, ../app/setup-panel.ts, ../styles/setup-panel.css.
  */
 
 import { make } from "./dom";
@@ -88,6 +88,24 @@ export function sectionNumber(index: number) {
     return String(index + 1).padStart(2, "0");
 }
 
+/** One button from its spec. */
+export function buildButton(spec: ButtonSpec) {
+    const button = make("button", spec.className, spec.label);
+    button.id = spec.id;
+    if (spec.title) button.title = spec.title;
+    button.disabled = !!spec.disabled;
+    return button;
+}
+
+/** Add an option per choice to a select, in the given order, before `before` (or at the end). */
+export function appendOptions(select: HTMLSelectElement, choices: readonly Choice[], before: Element | null = null) {
+    for (const choice of choices) {
+        const option = make("option", "", choice.label);
+        option.value = String(choice.value);
+        select.insertBefore(option, before);
+    }
+}
+
 /** A label holding its text and then its control (or the control first, for a checkbox). */
 function labelled(text: string, control: HTMLElement, controlFirst = false) {
     const label = make("label");
@@ -106,11 +124,7 @@ function buildField(field: FieldSpec): HTMLElement[] {
                 select.multiple = true;
                 select.size = field.size;
             }
-            for (const choice of sortChoices(field.options)) {
-                const option = make("option", "", choice.label);
-                option.value = String(choice.value);
-                select.append(option);
-            }
+            appendOptions(select, sortChoices(field.options));
             if (!field.size && field.options.length) select.value = String(field.options[0].value);
             return [labelled(field.label, select)];
         }
@@ -167,13 +181,7 @@ function buildField(field: FieldSpec): HTMLElement[] {
         }
         case "buttons": {
             const row = make("div", field.className);
-            for (const spec of field.buttons) {
-                const button = make("button", spec.className, spec.label);
-                button.id = spec.id;
-                if (spec.title) button.title = spec.title;
-                button.disabled = !!spec.disabled;
-                row.append(button);
-            }
+            row.append(...field.buttons.map(buildButton));
             return [row];
         }
         case "hint": {

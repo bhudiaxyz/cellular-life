@@ -2,7 +2,7 @@
  * Experiment Setup panel and top-bar readout: input bindings and the presentation of session state.
  *
  * Purpose
- *   Build the top bar, World controls and Help from their ui/ specs, bind the controls, transport,
+ *   Build the top bar, World controls, Help, transport and pan pad from their ui/ specs, bind the controls, transport,
  *   keyboard shortcuts, help, pan pad and full screen (bindControls), and render session state into
  *   the panel and top bar (SimulationView).
  *
@@ -21,6 +21,7 @@
 import {
     BOUNDARIES,
     COMBINES,
+    CUSTOM_MASK,
     CUSTOM_RULE,
     findPreset,
     isNeighbourOffset,
@@ -31,8 +32,9 @@ import { EXAMPLE_PROGRAM } from "../sim/rule-language";
 import { SEED_KINDS, SIMULATION_MODES, type SeedData, type SimulationMode } from "../sim/seeds";
 import { MACRO_CELLS } from "../sim/lattice";
 import { population } from "../sim/life";
-import { buildPanel, isChoice, sortChoices } from "../components/control-panel";
+import { appendOptions, buildPanel, isChoice, sortChoices } from "../components/control-panel";
 import { buildHelpPages } from "../components/help-pages";
+import { buildPanPad, buildTransport } from "../components/stage-controls";
 import { buildTopBar } from "../components/top-bar";
 import { canFullscreen, listeners, requireElement, toggleFullscreen } from "../components/dom";
 import { showMessageDialog } from "../components/message-dialog";
@@ -40,6 +42,9 @@ import { COLOR_MODES } from "../render/cell-colors";
 import { PAN_DIRECTIONS, type AutomataRenderer } from "../render/renderer";
 import { COMPUTE_MODES, SPEED, type SimulationSession, type SimulationState } from "../state/simulation-session";
 import { HELP_INTRO, HELP_PAGES } from "../ui/help";
+import { SEL } from "../ui/ids";
+import { INVALID_MASK, latticeText, PAUSE, RUN, ruleText, seedText, statusText, voxelsText } from "../ui/labels";
+import { PAN_PAD, TRANSPORT } from "../ui/stage";
 import { TOP_BAR } from "../ui/top-bar";
 import { SLICE, sizeText, sliceText, speedText, WORLD_CONTROLS } from "../ui/world-controls";
 
@@ -94,9 +99,11 @@ export function bindControls(actions: ControlActions, session: SimulationSession
     const controller = new AbortController();
     const on = listeners(controller.signal);
     buildTopBar(requireElement(".topbar"), TOP_BAR);
-    buildPanel(requireElement("#setup-body"), WORLD_CONTROLS);
-    const helpDialog = requireElement<HTMLDialogElement>("#help-dialog"),
-        showHelpPage = buildHelpPages(requireElement("#help-body"), HELP_PAGES);
+    buildPanel(requireElement(SEL.setupBody), WORLD_CONTROLS);
+    buildTransport(requireElement(".transport"), TRANSPORT);
+    buildPanPad(requireElement(".pan-pad"), PAN_PAD);
+    const helpDialog = requireElement<HTMLDialogElement>(SEL.helpDialog),
+        showHelpPage = buildHelpPages(requireElement(SEL.helpBody), HELP_PAGES);
 
     /** Open Help on page `index`. */
     const openHelp = (index: number) => {
@@ -105,17 +112,17 @@ export function bindControls(actions: ControlActions, session: SimulationSession
     };
     for (const button of document.querySelectorAll<HTMLButtonElement>("#setup-body .group-help"))
         on.click(button, () => openHelp(HELP_INTRO.length + Number(button.dataset.help)));
-    on.click("#help", () => openHelp(0));
+    on.click(SEL.help, () => openHelp(0));
 
     // Transport.
-    on.click("#run", () => session.toggleRun());
-    on.click("#step", () => session.oneStep());
-    on.click("#reset", () => session.reset());
-    on.click("#randomise", () => session.reseed());
-    on.click("#restart", () => session.restart());
-    const speedLabel = requireElement("#speed-label");
+    on.click(SEL.run, () => session.toggleRun());
+    on.click(SEL.step, () => session.oneStep());
+    on.click(SEL.reset, () => session.reset());
+    on.click(SEL.randomise, () => session.reseed());
+    on.click(SEL.restart, () => session.restart());
+    const speedLabel = requireElement(SEL.speedLabel);
     const speed = on.value<HTMLInputElement>(
-        "#speed",
+        SEL.speed,
         (value) => {
             speedLabel.textContent = speedText(Number(value));
             session.setSpeed(Number(value));
@@ -126,27 +133,27 @@ export function bindControls(actions: ControlActions, session: SimulationSession
     speedLabel.textContent = speedText(SPEED.initial);
 
     // Initial conditions.
-    on.value("#simulation-mode", (v) => isChoice(SIMULATION_MODES, v) && session.setSimulationMode(v));
-    on.value("#seed-kind", (v) => isChoice(SEED_KINDS, v) && session.setSeedKind(v));
-    on.checked("#mirror-seed", (enabled) => session.setMirror(enabled));
-    const sizeLabel = requireElement("#size-label");
-    on.value("#size", (v) => (sizeLabel.textContent = sizeText(Number(v))), "input");
-    on.value("#size", (v) => actions.setSize(Number(v)));
+    on.value(SEL.simulationMode, (v) => isChoice(SIMULATION_MODES, v) && session.setSimulationMode(v));
+    on.value(SEL.seedKind, (v) => isChoice(SEED_KINDS, v) && session.setSeedKind(v));
+    on.checked(SEL.mirrorSeed, (enabled) => session.setMirror(enabled));
+    const sizeLabel = requireElement(SEL.sizeLabel);
+    on.value(SEL.size, (v) => (sizeLabel.textContent = sizeText(Number(v))), "input");
+    on.value(SEL.size, (v) => actions.setSize(Number(v)));
 
     // Automaton rules.
-    const rule = on.value("#rule", (name) => findPreset(name) && actions.setPreset(name));
-    const birth = requireElement<HTMLInputElement>("#birth"),
-        survive = requireElement<HTMLInputElement>("#survive"),
-        states = requireElement<HTMLInputElement>("#states");
+    const rule = on.value(SEL.rule, (name) => findPreset(name) && actions.setPreset(name));
+    const birth = requireElement<HTMLInputElement>(SEL.birth),
+        survive = requireElement<HTMLInputElement>(SEL.survive),
+        states = requireElement<HTMLInputElement>(SEL.states);
     for (const input of [birth, survive, states])
         on.value(input, () => {
             session.setCustomRule(birth.value, survive.value, states.value);
             rule.value = CUSTOM_RULE;
         });
-    on.click("#save-preset", () => actions.savePreset(requireElement<HTMLInputElement>("#preset-name").value));
-    on.click("#delete-preset", () => actions.deletePreset());
-    on.value("#rule-combine", (v) => isChoice(COMBINES, v) && session.setCombine(v));
-    const stack = on.value<HTMLSelectElement>("#rule-stack", () =>
+    on.click(SEL.savePreset, () => actions.savePreset(requireElement<HTMLInputElement>(SEL.presetName).value));
+    on.click(SEL.deletePreset, () => actions.deletePreset());
+    on.value(SEL.ruleCombine, (v) => isChoice(COMBINES, v) && session.setCombine(v));
+    const stack = on.value<HTMLSelectElement>(SEL.ruleStack, () =>
         session.setExtraRules(Array.from(stack.selectedOptions, (option) => option.value))
     );
     // A click toggles one rule set without Ctrl / Cmd, so clicking a selected one deselects it.
@@ -163,22 +170,21 @@ export function bindControls(actions: ControlActions, session: SimulationSession
     );
 
     // Space & boundaries.
-    on.value("#neighbourhood", (v) => isChoice(NEIGHBOURHOODS, v) && session.setNeighbourhood(v));
-    const mask = on.value("#neighbour-mask", (name) => session.setMaskName(name));
-    on.value("#custom-mask", (raw) => {
+    on.value(SEL.neighbourhood, (v) => isChoice(NEIGHBOURHOODS, v) && session.setNeighbourhood(v));
+    const mask = on.value(SEL.neighbourMask, (name) => session.setMaskName(name));
+    on.value(SEL.customMask, (raw) => {
         const offsets = parseMask(raw);
         session.setCustomMask(offsets);
-        mask.value = "custom";
-        if (!offsets.length)
-            showMessageDialog("Invalid neighbourhood mask", "Enter at least one valid offset, such as 1,0,0; -1,0,0.");
+        mask.value = CUSTOM_MASK;
+        if (!offsets.length) showMessageDialog(INVALID_MASK.title, INVALID_MASK.message);
     });
-    on.value("#boundary", (v) => isChoice(BOUNDARIES, v) && session.setBoundary(v));
+    on.value(SEL.boundary, (v) => isChoice(BOUNDARIES, v) && session.setBoundary(v));
 
     // Programmable ecology.
-    const program = requireElement<HTMLTextAreaElement>("#rule-program"),
-        programStatus = requireElement("#program-status");
-    on.click("#load-example", () => (program.value = EXAMPLE_PROGRAM));
-    on.click("#apply-program", () => {
+    const program = requireElement<HTMLTextAreaElement>(SEL.ruleProgram),
+        programStatus = requireElement(SEL.programStatus);
+    on.click(SEL.loadExample, () => (program.value = EXAMPLE_PROGRAM));
+    on.click(SEL.applyProgram, () => {
         try {
             programStatus.textContent = actions.applyProgram(program.value);
         } catch (error) {
@@ -187,25 +193,25 @@ export function bindControls(actions: ControlActions, session: SimulationSession
     });
 
     // Voxel appearance.
-    on.value("#palette", (name) => actions.restyle((renderer) => renderer.setPalette(name)));
-    on.value("#color-mode", (v) => isChoice(COLOR_MODES, v) && actions.restyle((renderer) => renderer.setColorMode(v)));
-    on.checked("#outlines", (enabled) => actions.restyle((renderer) => renderer.setOutlines(enabled)));
-    const sliceLabel = requireElement("#slice-label");
+    on.value(SEL.palette, (name) => actions.restyle((renderer) => renderer.setPalette(name)));
+    on.value(SEL.colorMode, (v) => isChoice(COLOR_MODES, v) && actions.restyle((renderer) => renderer.setColorMode(v)));
+    on.checked(SEL.outlines, (enabled) => actions.restyle((renderer) => renderer.setOutlines(enabled)));
+    const sliceLabel = requireElement(SEL.sliceLabel);
     on.value(
-        "#slice",
+        SEL.slice,
         (v) => {
             sliceLabel.textContent = sliceText(Number(v));
             actions.restyle((renderer) => renderer.setSlice(Number(v) / SLICE.max));
         },
         "input"
     );
-    on.checked("#dof", (enabled) => actions.restyle((renderer) => renderer.setDepthOfField(enabled)));
-    on.value("#compute-mode", (v) => isChoice(COMPUTE_MODES, v) && session.setComputeMode(v));
+    on.checked(SEL.dof, (enabled) => actions.restyle((renderer) => renderer.setDepthOfField(enabled)));
+    on.value(SEL.computeMode, (v) => isChoice(COMPUTE_MODES, v) && session.setComputeMode(v));
 
     // Panel, view and page.
     bindFolding(controller.signal);
-    const setup = requireElement("#setup");
-    const setupToggle = on.click<HTMLButtonElement>("#setup-toggle", () => {
+    const setup = requireElement(SEL.setup);
+    const setupToggle = on.click<HTMLButtonElement>(SEL.setupToggle, () => {
         const collapsed = setup.classList.toggle("collapsed");
         const label = `${collapsed ? "Expand" : "Collapse"} the experiment setup`;
         setupToggle.setAttribute("aria-expanded", String(!collapsed));
@@ -218,60 +224,44 @@ export function bindControls(actions: ControlActions, session: SimulationSession
         on.click(button, () => actions.restyle((renderer) => renderer.panStep(direction)));
     }
     // No element full screen (iPhone Safari): no button that can't work.
-    on.click("#fullscreen", toggleFullscreen).hidden = !canFullscreen();
+    on.click(SEL.fullscreen, toggleFullscreen).hidden = !canFullscreen();
     window.addEventListener("keydown", (event) => actions.onKeydown(event), { signal: controller.signal });
     return () => controller.abort();
-}
-
-/** The status readout: stable or oscillating first, then running, the model, or decaying. */
-function statusText(state: Readonly<SimulationState>, decaying: number) {
-    if (state.stability === "stable") return "Stable";
-    if (state.stability === "period-2") return state.running ? "Oscillating · 2" : "Paused · period 2";
-    if (state.running) return "Running";
-    if (state.simulationMode === "spatial") return "Spatial matter";
-    return decaying ? "Decaying" : "Paused";
-}
-
-/** The rule readout: the spatial program, or Bb/Ss(/states) and the rule's name. */
-function ruleText(state: Readonly<SimulationState>) {
-    if (state.simulationMode === "spatial") return state.program?.name ?? "Spatial matter";
-    const { birth, survive, states, name } = state.rule;
-    return `B${birth.join(",")}/S${survive.join(",")}${states > 2 ? `/${states}` : ""} · ${name}`;
 }
 
 export class SimulationView {
     /** The panel and top-bar elements the view writes, looked up once. */
     private readonly el = {
-        alive: requireElement("#alive"),
-        voxelCounts: requireElement("#voxel-counts"),
-        generation: requireElement("#generation"),
-        status: requireElement("#status"),
-        run: requireElement("#run"),
-        change: requireElement("#change"),
-        stepTime: requireElement("#step-time"),
-        ruleSummary: requireElement("#rule-summary"),
-        seedNumber: requireElement("#seed-number"),
-        computeStatus: requireElement("#compute-status"),
-        rule: requireElement<HTMLSelectElement>("#rule"),
-        ruleStack: requireElement<HTMLSelectElement>("#rule-stack"),
-        deletePreset: requireElement<HTMLButtonElement>("#delete-preset"),
-        birth: requireElement<HTMLInputElement>("#birth"),
-        survive: requireElement<HTMLInputElement>("#survive"),
-        states: requireElement<HTMLInputElement>("#states"),
-        size: requireElement<HTMLInputElement>("#size"),
-        sizeLabel: requireElement("#size-label"),
-        palette: requireElement<HTMLSelectElement>("#palette"),
-        program: requireElement<HTMLTextAreaElement>("#rule-program"),
-        programStatus: requireElement("#program-status"),
-        simulationMode: requireElement<HTMLSelectElement>("#simulation-mode"),
-        neighbourMask: requireElement<HTMLSelectElement>("#neighbour-mask"),
-        customMask: requireElement<HTMLTextAreaElement>("#custom-mask"),
-        combine: requireElement<HTMLSelectElement>("#rule-combine"),
-        neighbourhood: requireElement<HTMLSelectElement>("#neighbourhood"),
-        boundary: requireElement<HTMLSelectElement>("#boundary"),
-        seedKind: requireElement<HTMLSelectElement>("#seed-kind"),
-        mirror: requireElement<HTMLInputElement>("#mirror-seed"),
-        brush: requireElement<HTMLSelectElement>("#brush"),
+        alive: requireElement(SEL.alive),
+        voxelCounts: requireElement(SEL.voxelCounts),
+        generation: requireElement(SEL.generation),
+        status: requireElement(SEL.status),
+        run: requireElement(SEL.run),
+        change: requireElement(SEL.change),
+        stepTime: requireElement(SEL.stepTime),
+        ruleSummary: requireElement(SEL.ruleSummary),
+        seedNumber: requireElement(SEL.seedNumber),
+        computeStatus: requireElement(SEL.computeStatus),
+        rule: requireElement<HTMLSelectElement>(SEL.rule),
+        ruleStack: requireElement<HTMLSelectElement>(SEL.ruleStack),
+        deletePreset: requireElement<HTMLButtonElement>(SEL.deletePreset),
+        birth: requireElement<HTMLInputElement>(SEL.birth),
+        survive: requireElement<HTMLInputElement>(SEL.survive),
+        states: requireElement<HTMLInputElement>(SEL.states),
+        size: requireElement<HTMLInputElement>(SEL.size),
+        sizeLabel: requireElement(SEL.sizeLabel),
+        palette: requireElement<HTMLSelectElement>(SEL.palette),
+        program: requireElement<HTMLTextAreaElement>(SEL.ruleProgram),
+        programStatus: requireElement(SEL.programStatus),
+        simulationMode: requireElement<HTMLSelectElement>(SEL.simulationMode),
+        neighbourMask: requireElement<HTMLSelectElement>(SEL.neighbourMask),
+        customMask: requireElement<HTMLTextAreaElement>(SEL.customMask),
+        combine: requireElement<HTMLSelectElement>(SEL.ruleCombine),
+        neighbourhood: requireElement<HTMLSelectElement>(SEL.neighbourhood),
+        boundary: requireElement<HTMLSelectElement>(SEL.boundary),
+        seedKind: requireElement<HTMLSelectElement>(SEL.seedKind),
+        mirror: requireElement<HTMLInputElement>(SEL.mirrorSeed),
+        brush: requireElement<HTMLSelectElement>(SEL.brush),
     };
 
     /** Create the DOM presenter around the shared automata renderer (after bindControls built the panel). */
@@ -285,19 +275,15 @@ export class SimulationView {
         const macroMicro = macroCount * MACRO_CELLS;
         const el = this.el,
             last = state.lastStep;
-        // The macro count only when there are macro voxels (complete 3³ blocks are rare in most Life runs).
-        el.alive.textContent =
-            stats.occupied.toLocaleString() + (macroCount ? ` (${macroCount.toLocaleString()} m)` : "");
-        el.voxelCounts.textContent =
-            `Full lattice: ${macroCount.toLocaleString()} macro voxels (${macroMicro.toLocaleString()} microvoxels) · ` +
-            `${(stats.occupied - macroMicro).toLocaleString()} individual microvoxels.`;
+        el.alive.textContent = voxelsText(stats.occupied, macroCount);
+        el.voxelCounts.textContent = latticeText(macroCount, macroMicro, stats.occupied - macroMicro);
         el.generation.textContent = String(state.generation);
         el.status.textContent = statusText(state, stats.decaying);
-        el.run.textContent = state.running ? "Ⅱ Pause" : "▶ Run";
+        el.run.textContent = state.running ? PAUSE : RUN;
         el.change.textContent = last ? `+${last.born.toLocaleString()} / −${last.died.toLocaleString()}` : "—";
         el.stepTime.textContent = last ? `${last.ms.toFixed(1)} ms` : "—";
         el.ruleSummary.textContent = ruleText(state);
-        el.seedNumber.textContent = state.seedNumber === null ? "—" : String(state.seedNumber);
+        el.seedNumber.textContent = seedText(state.seedNumber);
     }
 
     /** Display the active computation backend and mode. */
@@ -325,11 +311,8 @@ export class SimulationView {
     addPresetOption(name: string) {
         for (const select of [this.el.rule, this.el.ruleStack]) {
             if (Array.from(select.options).some((option) => option.value === name)) continue;
-            const option = document.createElement("option");
-            option.value = name;
-            option.textContent = `★ ${name}`;
             const custom = Array.from(select.options).find((candidate) => candidate.value === CUSTOM_RULE);
-            select.insertBefore(option, custom ?? null);
+            appendOptions(select, [{ value: name, label: `★ ${name}` }], custom);
         }
     }
 
@@ -343,12 +326,7 @@ export class SimulationView {
 
     /** Populate the palette selector with renderer-provided names, sorted, keeping the first selected. */
     populatePalettes(names: string[]) {
-        for (const { value, label } of sortChoices(names.map((name) => ({ value: name, label: name })))) {
-            const option = document.createElement("option");
-            option.value = String(value);
-            option.textContent = label;
-            this.el.palette.append(option);
-        }
+        appendOptions(this.el.palette, sortChoices(names.map((name) => ({ value: name, label: name }))));
         if (names.length) this.el.palette.value = names[0];
     }
 

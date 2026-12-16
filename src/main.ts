@@ -10,7 +10,7 @@
  * Highlights
  *   - Keeps initialization and composition in app/app.ts.
  *
- * See also: app/app.ts, features/splash.ts.
+ * See also: app/app.ts, app/splash.ts.
  */
 // In cascade order: layout first, then the theme tokens, then the components that read them.
 import "./styles/app.css";

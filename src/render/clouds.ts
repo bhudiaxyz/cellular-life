@@ -30,7 +30,7 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { rng } from "../lib/math";
+import { clamp, rng } from "../lib/math";
 import { fbm, noise3, type Fractal } from "../lib/noise";
 import { SCENE } from "../lib/colors";
 import { faceGeometry, setVoxelDetail, SUB, voxelFaces, type Box } from "./voxel";
@@ -111,7 +111,7 @@ function cloudBoxes(rnd: () => number, noise: (x: number, y: number, z: number) 
                     [(x + ox) * BILLOW_FREQ, y * BILLOW_FREQ + 50, (z + oz) * BILLOW_FREQ],
                     BILLOW_FRACTAL
                 );
-                const rim = Math.min(Math.max((density - KEEP) / RIM_FADE, 0), 1);
+                const rim = clamp((density - KEEP) / RIM_FADE, 0, 1);
                 color
                     .set(SCENE.cloud)
                     .multiplyScalar(

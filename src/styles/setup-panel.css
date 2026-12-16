@@ -124,7 +124,7 @@
     color: var(--panel-accent);
 }
 
-/* Foldable sections: the title toggles its section (features/setup-panel.ts); expanded by default. */
+/* Foldable sections: the title toggles its section (app/setup-panel.ts); expanded by default. */
 .group-title[role="button"] {
     display: flex;
     align-items: center;

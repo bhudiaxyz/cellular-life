@@ -6,7 +6,7 @@
  *   SUB micro voxels; macro colour and micro-level shading retain a chunky but finely textured look.
  *
  * Usage
- *   AutomataRenderer builds its cell geometry and macro grouping here; features/splash.ts uses
+ *   AutomataRenderer builds its cell geometry and macro grouping here; app/splash.ts uses
  *   voxelHash.
  *
  * Highlights
@@ -14,9 +14,10 @@
  *   - findMacroVoxelGroups marks complete uniform 3³ lattice blocks to draw as one macro voxel
  *     (Life: 27 live cells; spatial: one material); the simulation data is untouched.
  *
- * See also: renderer.ts, ../features/splash.ts, ../sim/seeds.ts.
+ * See also: renderer.ts, ../app/splash.ts, ../sim/seeds.ts.
  */
 import * as THREE from "three";
+import { cellHash } from "../lib/noise";
 import { MICRO_PER_MACRO } from "../sim/lattice";
 
 /** Micro voxels per macro voxel along each axis (1 = macro voxels only). */
@@ -98,8 +99,7 @@ const NOTCH = 0.22,
 
 /** Return a stable normalized hash for a voxel coordinate. */
 export function voxelHash(x: number, y: number, z: number) {
-    const h = Math.imul(x + 101, 73856093) ^ Math.imul(y + 211, 19349663) ^ Math.imul(z + 307, 83492791);
-    return ((h >>> 0) % 997) / 997;
+    return ((cellHash(x + 101, y + 211, z + 307) >>> 0) % 997) / 997;
 }
 
 /**

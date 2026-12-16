@@ -5,13 +5,13 @@
  *   Own mutable automata state and operations without reading or writing DOM elements.
  *
  * Usage
- *   Created by app.ts. The panel bindings (features/setup-panel.ts) call its setters directly; UI
+ *   Created by app.ts. The panel bindings (app/setup-panel.ts) call its setters directly; UI
  *   modules observe its published state (onChange) instead of mutating it.
  *
  * Highlights
  *   - No DOM or renderer imports; the same session operations remain headless-testable.
  *
- * See also: ../sim/life.ts, ../features/setup-panel.ts, ../app/app.ts.
+ * See also: ../sim/life.ts, ../app/setup-panel.ts, ../app/app.ts.
  */
 import {
     findPreset,
@@ -19,7 +19,13 @@ import {
     NEIGHBOUR_MASKS,
     clampStates,
     copyRule,
+    BOUNDARIES,
+    COMBINES,
+    CUSTOM_MASK,
     CUSTOM_RULE,
+    DEFAULT_BOX_SEED,
+    DEFAULT_MASK,
+    NEIGHBOURHOODS,
     parseCounts,
     MAX_RULE_SETS,
     type Boundary,
@@ -32,7 +38,9 @@ import {
 import {
     DEFAULT_DENSITY,
     DEFAULT_SEED,
+    SEED_KINDS,
     SEED_LIMIT,
+    SIMULATION_MODES,
     makeSeed,
     mirrorSeed,
     exportSeed,
@@ -99,23 +107,23 @@ export class SimulationSession {
     private readonly state: SimulationState = {
         size: DEFAULT_LATTICE,
         rule: copyRule(PRESETS[0]),
-        neighbourhood: "moore",
-        boundary: "dead",
+        neighbourhood: NEIGHBOURHOODS[0].value,
+        boundary: BOUNDARIES[0].value,
         extraRules: [],
-        combine: "union",
-        maskName: "default",
+        combine: COMBINES[0].value,
+        maskName: DEFAULT_MASK,
         customMask: [],
-        computeMode: "auto",
-        simulationMode: "life",
+        computeMode: COMPUTE_MODES[0].value,
+        simulationMode: SIMULATION_MODES[0].value,
         cells: new Uint8Array(DEFAULT_LATTICE ** 3),
         generation: 0,
         running: false,
         interval: SPEED.initial,
         program: null,
         density: DEFAULT_DENSITY,
-        seedKind: "sphere",
+        seedKind: SEED_KINDS[0].value,
         seedNumber: DEFAULT_SEED,
-        boxSeed: { density: 0.3, radius: 5 },
+        boxSeed: DEFAULT_BOX_SEED,
         lastStep: null,
         mirror: false,
         stability: "evolving",
@@ -257,7 +265,7 @@ export class SimulationSession {
     /** Store a custom offset mask and mark it as active. */
     setCustomMask(mask: [number, number, number][]) {
         this.state.customMask = mask;
-        this.state.maskName = "custom";
+        this.state.maskName = CUSTOM_MASK;
     }
 
     /** Choose automatic GPU acceleration or CPU-only stepping. */
@@ -311,7 +319,7 @@ export class SimulationSession {
             boundary: state.boundary,
             simulationMode: state.simulationMode,
             maskName: state.maskName,
-            neighbourMask: state.maskName === "custom" ? state.customMask : undefined,
+            neighbourMask: state.maskName === CUSTOM_MASK ? state.customMask : undefined,
             programSource: state.program?.source,
             seedNumber: state.seedNumber ?? undefined,
         };
@@ -334,9 +342,9 @@ export class SimulationSession {
         this.state.extraRules = (data.ruleSets ?? []).slice(0, MAX_RULE_SETS - 1);
         this.state.simulationMode = data.simulationMode ?? "life";
         this.state.program = data.programSource ? parseRuleProgram(data.programSource) : null;
-        this.state.maskName = data.maskName ?? "default";
+        this.state.maskName = data.maskName ?? DEFAULT_MASK;
         this.state.customMask = data.neighbourMask ?? [];
-        if (this.state.customMask.length) this.state.maskName = "custom";
+        if (this.state.customMask.length) this.state.maskName = CUSTOM_MASK;
         this.state.combine = data.combine ?? "union";
         if (data.neighbourhood) this.state.neighbourhood = data.neighbourhood;
         if (data.boundary) this.state.boundary = data.boundary;
@@ -380,9 +388,9 @@ export class SimulationSession {
     private currentConfig(): EngineConfig {
         const state = this.state;
         const mask =
-            state.maskName === "default"
+            state.maskName === DEFAULT_MASK
                 ? undefined
-                : state.maskName === "custom"
+                : state.maskName === CUSTOM_MASK
                   ? state.customMask
                   : NEIGHBOUR_MASKS[state.maskName];
         return {
@@ -409,7 +417,7 @@ export class SimulationSession {
                     ? stepProgram(state.cells, state.size, state.program)
                     : stepSpatial(state.cells, state.size, state.boundary);
             } else {
-                const simple = !state.extraRules.length && state.maskName === "default";
+                const simple = !state.extraRules.length && state.maskName === DEFAULT_MASK;
                 if (state.computeMode === "auto" && this.gpu && simple)
                     state.cells = await this.gpu.step(state.cells, {
                         size: state.size,

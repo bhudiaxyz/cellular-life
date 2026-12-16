@@ -3,7 +3,7 @@
  *
  * Purpose
  *   Enforce the source layer layout (AGENTS.md "Architecture"): every relative import follows the
- *   layers table, features don't import each other, there are no runtime import cycles, and the
+ *   layers table, there are no runtime import cycles, and the
  *   pure layers (lib, sim) use no browser, storage, network or timer APIs.
  *
  * Usage
@@ -30,8 +30,7 @@ const ALLOWED: Record<string, readonly string[]> = {
     store: ["lib", "sim", "components"],
     render: ["lib", "sim", "state", "components"],
     ui: ["lib", "sim", "state", "components", "store", "render"],
-    features: ["lib", "sim", "compute", "state", "components", "store", "render", "ui"],
-    app: ["lib", "sim", "compute", "state", "components", "store", "render", "ui", "features"],
+    app: ["lib", "sim", "compute", "state", "components", "store", "render", "ui"],
     "main.ts": ["app"],
 };
 
@@ -84,8 +83,6 @@ for (const file of files()) {
         const to = layer(target);
         if (to !== from && !(ALLOWED[from] ?? []).includes(to))
             breaks.push(`${file}: ${from} may not import ${to} (${spec})`);
-        if (from === "features" && to === "features")
-            breaks.push(`${file}: features must not import each other (${spec})`);
         if (!typeOnly) runtime.push(target);
     }
     graph.set(file, runtime);

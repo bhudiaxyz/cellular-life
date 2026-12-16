@@ -6,13 +6,13 @@
  *   like the panel, so section help is written once, next to its controls.
  *
  * Usage
- *   features/setup-panel.ts builds HELP_PAGES into #help-body; a section's ? button opens page
+ *   app/setup-panel.ts builds HELP_PAGES into #help-body; a section's ? button opens page
  *   HELP_INTRO.length + its index.
  *
  * Highlights
  *   - Text uses the help-pages.ts marks (**bold**, *italic*, `code`, [[key]]).
  *
- * See also: world-controls.ts, ../components/help-pages.ts, ../features/setup-panel.ts.
+ * See also: world-controls.ts, ../components/help-pages.ts, ../app/setup-panel.ts.
  */
 import { MACRO_CELLS, MICRO_PER_MACRO } from "../sim/lattice";
 import { sectionNumber } from "../components/control-panel";

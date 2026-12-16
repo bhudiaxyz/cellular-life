@@ -7,7 +7,7 @@
  *
  * Usage
  *   const show = buildHelpPages(host, pages); show(2) selects the third page.
- *   ui/help.ts holds the pages; features/setup-panel.ts builds them and opens #help-dialog on the
+ *   ui/help.ts holds the pages; app/setup-panel.ts builds them and opens #help-dialog on the
  *   chosen one.
  *
  * Highlights
@@ -16,7 +16,7 @@
  *   - Search (the ⌕ button): lists every paragraph or item holding all the typed words; choosing one
  *     opens its page with that text highlighted. Enter opens the first match; × or Escape clears it.
  *
- * See also: control-panel.ts, ../ui/help.ts, ../features/setup-panel.ts, ../styles/dialog.css.
+ * See also: control-panel.ts, ../ui/help.ts, ../app/setup-panel.ts, ../styles/dialog.css.
  */
 
 import { make } from "./dom";

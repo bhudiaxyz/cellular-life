@@ -13,13 +13,13 @@
  *     a new generation, so the frame loop stops SETTLE_MS after the last of them and wake()
  *     restarts it. A hidden tab pauses stepping and resumes it on return.
  *
- * See also: ../state/simulation-session.ts, ../features/setup-panel.ts, ../features/splash.ts.
+ * See also: ../state/simulation-session.ts, ./setup-panel.ts, ./splash.ts.
  */
 import { AutomataRenderer } from "../render/renderer";
 import { WebGPUAutomata } from "../compute/gpu";
 import { detectTier, TIER_SETTINGS } from "../render/tier";
-import { drawEmblem, BootScreen } from "../features/splash";
-import { bindControls, type ControlActions, SimulationView } from "../features/setup-panel";
+import { drawEmblem, BootScreen } from "./splash";
+import { bindControls, type ControlActions, SimulationView } from "./setup-panel";
 import { requireElement } from "../components/dom";
 import { SimulationSession } from "../state/simulation-session";
 import { bindSeedFiles, type SeedFileActions } from "../store/seed-files";

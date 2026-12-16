@@ -12,6 +12,7 @@
  *
  * See also: life.ts, reactions.ts, advanced-spatial.ts.
  */
+import { cellHash } from "../lib/noise";
 import { index3, invalidateSparseIndex } from "./life";
 import type { Boundary } from "./rules";
 
@@ -34,7 +35,7 @@ export function stepSpatial(cells: Uint8Array, size: number, boundary: Boundary 
                 const i = index3(x, y, z, size),
                     kind = cells[i];
                 if (kind !== 2 && kind !== 3) continue;
-                const parity = ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & 1;
+                const parity = cellHash(x, y, z) & 1;
                 const downY = y - 1;
                 if (empty(x, downY, z)) {
                     out[index3(x, downY, z, size)] = kind;

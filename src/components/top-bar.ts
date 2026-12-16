@@ -6,13 +6,13 @@
  *   bar's content comes from code rather than hand-written HTML.
  *
  * Usage
- *   ui/top-bar.ts describes the bar; features/setup-panel.ts calls buildTopBar into header.topbar
+ *   ui/top-bar.ts describes the bar; app/setup-panel.ts calls buildTopBar into header.topbar
  *   before binding its buttons and writing the readouts (each readout's value is the element `#${id}`).
  *
  * Highlights
  *   - Generic: knows nothing of automata. Text goes in through textContent only.
  *
- * See also: control-panel.ts, ../ui/top-bar.ts, ../features/setup-panel.ts, ../styles/topbar.css.
+ * See also: control-panel.ts, ../ui/top-bar.ts, ../app/setup-panel.ts, ../styles/topbar.css.
  */
 
 import { make } from "./dom";

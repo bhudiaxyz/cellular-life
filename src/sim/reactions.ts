@@ -12,6 +12,7 @@
  *
  * See also: world.ts, advanced-spatial.ts.
  */
+import { cellHash } from "../lib/noise";
 import type { ChunkedVoxelWorld } from "./world";
 
 export type Material = "air" | "life" | "sand" | "water" | "stone" | "algae" | "crystal" | "fire" | "ash";
@@ -64,12 +65,7 @@ export function applyReactions(
             for (const [dx, dy, dz] of around)
                 if (world.get(x + dx, y + dy, z + dz) === MATERIAL_ID[r.catalyst]) catalysts++;
             if (catalysts < r.min) continue;
-            const hash =
-                Math.abs(
-                    Math.imul(x + generation * 17, 73856093) ^
-                        Math.imul(y + generation * 31, 19349663) ^
-                        Math.imul(z + generation * 47, 83492791)
-                ) % 10000;
+            const hash = Math.abs(cellHash(x + generation * 17, y + generation * 31, z + generation * 47)) % 10000;
             if (hash < r.chance * 10000) {
                 next.set(x, y, z, MATERIAL_ID[r.to]);
                 break;

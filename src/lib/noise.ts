@@ -6,7 +6,8 @@
  *   stable across runs and machines.
  *
  * Usage
- *   render/clouds.ts carves and shades the backdrop clouds with noise3 and fbm; covered by
+ *   render/clouds.ts carves and shades the backdrop clouds with noise3 and fbm; cellHash gives the
+ *   per-cell variation of voxel shading (render/voxel.ts), reactions and sand / water. Covered by
  *   scripts/check.ts.
  *
  * Highlights
@@ -19,6 +20,11 @@ import { lerp } from "./math";
 
 /** Apply quintic interpolation easing to a unit-interval coordinate. */
 const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+
+/** The classic spatial hash of a lattice cell, a signed 32-bit integer (callers reduce it). */
+export function cellHash(x: number, y: number, z: number) {
+    return Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+}
 
 /** Integer-lattice hash in [0, 1). */
 export function hash2(x: number, y: number, seed: number) {

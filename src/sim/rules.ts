@@ -64,6 +64,9 @@ export interface PresetSeed {
     relative?: boolean;
 }
 
+/** The box seed of a rule that names none. */
+export const DEFAULT_BOX_SEED: PresetSeed = { density: 0.3, radius: 5 };
+
 /** Expand a range list such as "5-7,12-13,15" into sorted neighbour counts. */
 function counts(spec: string): number[] {
     return spec.split(",").flatMap((part) => {
@@ -263,6 +266,10 @@ export const COMBINES: readonly { value: Combine; label: string }[] = [
 
 /** The name of a rule typed in by hand (or shared by its counts) rather than a preset. */
 export const CUSTOM_RULE = "Custom";
+
+/** The mask names besides NEIGHBOUR_MASKS: the neighbourhood's own offsets, and typed-in offsets. */
+export const DEFAULT_MASK = "default",
+    CUSTOM_MASK = "custom";
 
 /** Copy a rule and its count lists, so editing it never changes a shared preset. */
 export function copyRule(rule: Rule): Rule {

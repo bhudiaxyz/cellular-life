@@ -6,7 +6,7 @@
  *   and toggle full screen.
  *
  * Usage
- *   Imported by the other components, features and the app root.
+ *   Imported by the other components and the app layer.
  *
  * Highlights
  *   - requireElement throws a selector-specific error, so a missing element fails startup visibly.

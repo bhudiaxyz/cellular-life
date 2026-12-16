@@ -7,12 +7,12 @@
  *   variables in styles/theme.css).
  *
  * Usage
- *   Imported by render/palettes.ts, render/renderer.ts, store/seed-files.ts and features/splash.ts.
+ *   Imported by render/palettes.ts, render/renderer.ts, store/seed-files.ts and app/splash.ts.
  *
  * Highlights
  *   - Pure data and functions: no DOM or three.js.
  *
- * See also: ../render/palettes.ts, ../styles/theme.css, ../features/splash.ts.
+ * See also: ../render/palettes.ts, ../styles/theme.css, ../app/splash.ts.
  */
 
 /** Living cells (splash emblem, app icon): the cells of one generation and the next. */

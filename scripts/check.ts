@@ -21,7 +21,7 @@ import { classifyStep, DEFAULT_LATTICE, MACRO_CELLS, MAX_LATTICE, MICRO_PER_MACR
 import { stepProgram } from "../src/sim/advanced-spatial.ts";
 import { parseRuleProgram, EXAMPLE_PROGRAM, toLifeRule } from "../src/sim/rule-language.ts";
 import { MATERIAL_ID } from "../src/sim/reactions.ts";
-import { lifeStep, LIFE_N, PULSAR } from "../src/features/splash.ts";
+import { lifeStep, LIFE_N, PULSAR } from "../src/app/splash.ts";
 import { SimulationSession } from "../src/state/simulation-session.ts";
 import { classifyGpu, TIER_SETTINGS } from "../src/render/tier.ts";
 import { MAX_STATES, PRESETS } from "../src/sim/rules.ts";
@@ -33,7 +33,10 @@ import { cellColor, type CellLook } from "../src/render/cell-colors.ts";
 import { Color } from "three";
 import { isChoice, sortChoices } from "../src/components/control-panel.ts";
 import { upper } from "../src/components/top-bar.ts";
-import { fbm, noise2, noise3 } from "../src/lib/noise.ts";
+import { cellHash, fbm, noise2, noise3 } from "../src/lib/noise.ts";
+import { voxelHash } from "../src/render/voxel.ts";
+import { ID, SEL } from "../src/ui/ids.ts";
+import { seedText, voxelsText } from "../src/ui/labels.ts";
 import { makeClouds } from "../src/render/clouds.ts";
 import { plainText, searchHelp } from "../src/components/help-pages.ts";
 
@@ -443,6 +446,21 @@ ok(
         "menus: isChoice accepts only listed values"
     );
     ok(upper("µVoxels") === "µVOXELS", "top bar: labels upper-case but keep the micro sign");
+    ok(voxelsText(5, 0) === "5" && voxelsText(5, 2) === "5 (2 m)", "labels: macro count only when there are any");
+    ok(seedText(null) === "—" && seedText(7) === "7", "labels: a dash when there is no seed number");
+    ok(
+        SEL.ruleStack === "#rule-stack" && Object.keys(SEL).length === Object.keys(ID).length,
+        "ids: one selector per id"
+    );
+    // The shared cell hash keeps voxel shading exactly as it was before it moved to lib/noise.
+    const oldHash = (x: number, y: number, z: number) =>
+        (((Math.imul(x + 101, 73856093) ^ Math.imul(y + 211, 19349663) ^ Math.imul(z + 307, 83492791)) >>> 0) % 997) /
+        997;
+    ok(
+        voxelHash(3, 40, 77) === oldHash(3, 40, 77) &&
+            (cellHash(9, 8, 7) & 1) === (((9 * 73856093) ^ (8 * 19349663) ^ (7 * 83492791)) & 1),
+        "noise: cellHash matches the old inline hashes"
+    );
 }
 
 // Help search: every word must match the page title or the text; marks are ignored.

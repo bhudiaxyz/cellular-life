@@ -6,19 +6,21 @@
  *   all from the shared constants, so no number or label is written twice.
  *
  * Usage
- *   features/setup-panel.ts builds it with buildPanel and binds it; ui/help.ts turns each section's
+ *   app/setup-panel.ts builds it with buildPanel and binds it; ui/help.ts turns each section's
  *   help bullets into a help page.
  *
  * Highlights
  *   - Data only: no listeners and no DOM. Field ids are what the bindings and SimulationView use.
  *   - sizeText and sliceText are the readouts shared by the spec and the live bindings.
  *
- * See also: ../components/control-panel.ts, help.ts, ../features/setup-panel.ts.
+ * See also: ../components/control-panel.ts, help.ts, ../app/setup-panel.ts.
  */
 import {
     BOUNDARIES,
     COMBINES,
+    CUSTOM_MASK,
     CUSTOM_RULE,
+    DEFAULT_MASK,
     MAX_NEIGHBOURS,
     MAX_RULE_SETS,
     MAX_STATES,
@@ -34,6 +36,7 @@ import { MATERIAL_ID, type Material } from "../sim/reactions";
 import type { SectionSpec } from "../components/control-panel";
 import { COLOR_MODES } from "../render/cell-colors";
 import { NAME_MAX } from "../store/user-presets";
+import { ID } from "./ids";
 import { COMPUTE_MODES } from "../state/simulation-session";
 
 /** The slice slider, in percent of the layers shown; at max every layer is. */
@@ -87,13 +90,13 @@ export const WORLD_CONTROLS: readonly SectionSpec[] = [
                 "The line below counts how many cells are drawn as macro voxels and how many as single micro voxels.",
         ],
         fields: [
-            { kind: "select", id: "simulation-mode", label: "Simulation model", options: SIMULATION_MODES },
-            { kind: "select", id: "brush", label: "Paint element", options: BRUSHES },
-            { kind: "select", id: "seed-kind", label: "Seed pattern", options: SEED_KINDS },
-            { kind: "check", id: "mirror-seed", label: "Mirror seed · symmetric in x, y and z" },
+            { kind: "select", id: ID.simulationMode, label: "Simulation model", options: SIMULATION_MODES },
+            { kind: "select", id: ID.brush, label: "Paint element", options: BRUSHES },
+            { kind: "select", id: ID.seedKind, label: "Seed pattern", options: SEED_KINDS },
+            { kind: "check", id: ID.mirrorSeed, label: "Mirror seed · symmetric in x, y and z" },
             {
                 kind: "range",
-                id: "size",
+                id: ID.size,
                 label: "Micro-voxel lattice",
                 min: MIN_LATTICE,
                 max: MAX_LATTICE,
@@ -102,7 +105,7 @@ export const WORLD_CONTROLS: readonly SectionSpec[] = [
                 readout: sizeText(DEFAULT_LATTICE),
                 ends: [`${MIN_LATTICE}³ micro · Fast`, `${MAX_LATTICE}³ micro · Dense`],
             },
-            { kind: "hint", id: "voxel-counts", text: "" },
+            { kind: "hint", id: ID.voxelCounts, text: "" },
             {
                 kind: "hint",
                 text: `Each full, uniform ${MICRO_PER_MACRO}³ micro block is drawn as one macro voxel. Its cells still evolve independently.`,
@@ -121,7 +124,7 @@ export const WORLD_CONTROLS: readonly SectionSpec[] = [
         fields: [
             {
                 kind: "select",
-                id: "rule",
+                id: ID.rule,
                 label: "Rule preset",
                 options: [...PRESET_CHOICES, { value: CUSTOM_RULE, label: CUSTOM_RULE, pinned: true }],
             },
@@ -129,13 +132,13 @@ export const WORLD_CONTROLS: readonly SectionSpec[] = [
                 kind: "row",
                 className: "rule-fields",
                 fields: [
-                    { kind: "text", id: "birth", label: "Birth counts", value: PRESETS[0].birth.join(", ") },
-                    { kind: "text", id: "survive", label: "Survival counts", value: PRESETS[0].survive.join(", ") },
+                    { kind: "text", id: ID.birth, label: "Birth counts", value: PRESETS[0].birth.join(", ") },
+                    { kind: "text", id: ID.survive, label: "Survival counts", value: PRESETS[0].survive.join(", ") },
                 ],
             },
             {
                 kind: "number",
-                id: "states",
+                id: ID.states,
                 label: "Cell states",
                 min: MIN_STATES,
                 max: MAX_STATES,
@@ -143,7 +146,7 @@ export const WORLD_CONTROLS: readonly SectionSpec[] = [
             },
             {
                 kind: "text",
-                id: "preset-name",
+                id: ID.presetName,
                 label: "Save rule as preset",
                 placeholder: "Preset name",
                 maxLength: NAME_MAX,
@@ -152,14 +155,14 @@ export const WORLD_CONTROLS: readonly SectionSpec[] = [
                 kind: "buttons",
                 className: "button-row",
                 buttons: [
-                    { id: "save-preset", label: "Save preset", className: "secondary" },
-                    { id: "delete-preset", label: "Delete preset", className: "secondary", disabled: true },
+                    { id: ID.savePreset, label: "Save preset", className: "secondary" },
+                    { id: ID.deletePreset, label: "Delete preset", className: "secondary", disabled: true },
                 ],
             },
-            { kind: "select", id: "rule-combine", label: "Combine multiple rules", options: COMBINES },
+            { kind: "select", id: ID.ruleCombine, label: "Combine multiple rules", options: COMBINES },
             {
                 kind: "select",
-                id: "rule-stack",
+                id: ID.ruleStack,
                 label: "Additional rule sets",
                 options: PRESET_CHOICES,
                 size: MAX_RULE_SETS,
@@ -181,28 +184,28 @@ export const WORLD_CONTROLS: readonly SectionSpec[] = [
             "**World boundary**: dead edges, or wrap-around so the lattice is a torus.",
         ],
         fields: [
-            { kind: "select", id: "neighbourhood", label: "Neighbourhood", options: NEIGHBOURHOODS },
+            { kind: "select", id: ID.neighbourhood, label: "Neighbourhood", options: NEIGHBOURHOODS },
             {
                 kind: "select",
-                id: "neighbour-mask",
+                id: ID.neighbourMask,
                 label: "Neighbour mask",
                 options: [
-                    { value: "default", label: "Default for neighbourhood", pinned: true },
+                    { value: DEFAULT_MASK, label: "Default for neighbourhood", pinned: true },
                     ...Object.entries(NEIGHBOUR_MASKS).map(([name, offsets]) => ({
                         value: name,
                         label: `${name} · ${offsets.length}`,
                     })),
-                    { value: "custom", label: "Custom offsets", pinned: true },
+                    { value: CUSTOM_MASK, label: "Custom offsets", pinned: true },
                 ],
             },
             {
                 kind: "textarea",
-                id: "custom-mask",
+                id: ID.customMask,
                 label: "Custom offsets",
                 rows: 2,
                 placeholder: "1,0,0; -1,0,0; 0,1,0",
             },
-            { kind: "select", id: "boundary", label: "World boundary", options: BOUNDARIES },
+            { kind: "select", id: ID.boundary, label: "World boundary", options: BOUNDARIES },
         ],
     },
     {
@@ -211,18 +214,18 @@ export const WORLD_CONTROLS: readonly SectionSpec[] = [
             "A small declarative language (`birth`, `survive`, `convert`, `decay`) for spatial rules. **Compile rules** applies it; **Example** restores the sample. No JavaScript is run.",
         ],
         fields: [
-            { kind: "textarea", id: "rule-program", label: "Spatial rule program", rows: 7, value: EXAMPLE_PROGRAM },
+            { kind: "textarea", id: ID.ruleProgram, label: "Spatial rule program", rows: 7, value: EXAMPLE_PROGRAM },
             {
                 kind: "buttons",
                 className: "button-row",
                 buttons: [
-                    { id: "load-example", label: "Example", className: "secondary" },
-                    { id: "apply-program", label: "Compile rules", className: "primary" },
+                    { id: ID.loadExample, label: "Example", className: "secondary" },
+                    { id: ID.applyProgram, label: "Compile rules", className: "primary" },
                 ],
             },
             {
                 kind: "hint",
-                id: "program-status",
+                id: ID.programStatus,
                 small: true,
                 text: "A safe declarative rule language; no JavaScript execution.",
             },
@@ -239,12 +242,12 @@ export const WORLD_CONTROLS: readonly SectionSpec[] = [
             "**Compute backend**: *Automatic* steps Life on the GPU with WebGPU when the browser supports it, otherwise on the CPU.",
         ],
         fields: [
-            { kind: "select", id: "palette", label: "Colour palette", options: [] },
-            { kind: "select", id: "color-mode", label: "Colour by", options: COLOR_MODES },
-            { kind: "check", id: "outlines", label: "Cell outlines · dark cell edges" },
-            { kind: "range", id: "slice", label: "Slice", ...SLICE, value: SLICE.max, readout: sliceText(SLICE.max) },
-            { kind: "check", id: "dof", label: "Depth of field · blur when zoomed in (high-end GPUs)" },
-            { kind: "select", id: "compute-mode", label: "Compute backend", options: COMPUTE_MODES },
+            { kind: "select", id: ID.palette, label: "Colour palette", options: [] },
+            { kind: "select", id: ID.colorMode, label: "Colour by", options: COLOR_MODES },
+            { kind: "check", id: ID.outlines, label: "Cell outlines · dark cell edges" },
+            { kind: "range", id: ID.slice, label: "Slice", ...SLICE, value: SLICE.max, readout: sliceText(SLICE.max) },
+            { kind: "check", id: ID.dof, label: "Depth of field · blur when zoomed in (high-end GPUs)" },
+            { kind: "select", id: ID.computeMode, label: "Compute backend", options: COMPUTE_MODES },
             { kind: "swatches", count: SWATCH_COUNT, text: `Micro growth · ${MICRO_PER_MACRO}³ macro grouping` },
         ],
     },
