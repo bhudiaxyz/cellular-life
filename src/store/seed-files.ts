@@ -14,7 +14,7 @@
  * See also: ../sim/seeds.ts, rule-link.ts, ../app/app.ts.
  */
 import { cssHex, EXPORT_PAGE, SCENE } from "../lib/colors";
-import { PRESETS } from "../sim/rules";
+import { findPreset, PRESETS } from "../sim/rules";
 import { importSeed, type SeedData } from "../sim/seeds";
 import { showMessageDialog } from "../components/message-dialog";
 import { requireElement } from "../components/dom";
@@ -49,7 +49,7 @@ function escapeHtml(value: string) {
 
 /** Build a self-contained HTML viewer for a seed without injecting executable seed text. */
 function standaloneHtml(source: SeedData) {
-    const preset = PRESETS.find((rule) => rule.name === source.rule) ?? PRESETS[0];
+    const preset = findPreset(source.rule) ?? PRESETS[0];
     const seed = { ...source, ruleConfig: source.ruleConfig ?? preset };
     const safeSeed = JSON.stringify(seed).replace(/</g, "\\u003c");
     const title = escapeHtml(seed.ruleConfig.name);

@@ -49,10 +49,15 @@ export function encodeRuleLink(link: RuleLink): string {
     return params.toString();
 }
 
-/** Decode and validate a URL hash from encodeRuleLink; null when it holds no rule. */
+/** Decode and validate a URL hash from encodeRuleLink; null when it holds no rule. An unknown preset name
+ *  (renamed or removed) falls back to the default preset. */
 export function decodeRuleLink(hash: string): RuleLink | null {
     const params = new URLSearchParams(hash.replace(/^#/, ""));
-    const preset = PRESETS.find((candidate) => !candidate.user && candidate.name === params.get("p"));
+    const name = params.get("p");
+    const preset =
+        name === null
+            ? undefined
+            : (PRESETS.find((candidate) => !candidate.user && candidate.name === name) ?? PRESETS[0]);
     if (!preset && !params.has("b") && !params.has("s")) return null;
     const rule: Rule = preset
         ? copyRule(preset)

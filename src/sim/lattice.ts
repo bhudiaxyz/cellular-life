@@ -35,3 +35,19 @@ export function snapLattice(size: number): number {
         ? clamp(Math.round(size / LATTICE_STEP) * LATTICE_STEP, MIN_LATTICE, MAX_LATTICE)
         : DEFAULT_LATTICE;
 }
+
+/** Whether two lattices hold the same cells (a generation that changed nothing). */
+export function sameLattice(a: Uint8Array, b: Uint8Array): boolean {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+}
+
+/** How a step behaved: still changing, stable (nothing changed), or back to the generation before last. */
+export type Stability = "evolving" | "stable" | "period-2";
+
+/** Classify a step from its input and output, and the generation before the input (null if unknown). */
+export function classifyStep(beforeLast: Uint8Array | null, prev: Uint8Array, next: Uint8Array): Stability {
+    if (sameLattice(prev, next)) return "stable";
+    return beforeLast && sameLattice(beforeLast, next) ? "period-2" : "evolving";
+}

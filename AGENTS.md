@@ -18,20 +18,21 @@ Instructions for coding agents working in this repository. Explicit user instruc
 
 ## Architecture
 
-Eight layers under `src/`. A layer imports only from the layers listed before it in this table, never
+Nine layers under `src/`. A layer imports only from the layers listed before it in this table, never
 from a later one; there are no runtime import cycles, features never import each other, and `lib/`
 and `sim/` stay pure (no DOM, storage, network or timers). `npm run layers` enforces all of this.
 
-| Layer                 | May import                  | Contents                                                                                                                          |
-| --------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| 1 `lib/`              | —                           | `math.ts` (keep as-is), `noise.ts`, `colors.ts` (every colour: materials, palettes, scene + export themes)                        |
-| 2 `sim/`              | lib                         | `lattice.ts` (micro/macro scale, size limits), rules (+ rule limits / validation), Life, seeds, spatial, rule language, reactions |
-| 3 `compute/`          | lib, sim                    | `gpu.ts`, the optional WebGPU Life backend                                                                                        |
-| 4 `state/`            | lib, sim, compute           | `simulation-session.ts`: simulation state, no DOM                                                                                 |
-| 5 `components/`       | lib                         | generic UI: `dom.ts` (element lookup, full screen), `message-dialog.ts`                                                           |
-| 6 `store/`            | lib, sim, components        | load / save: `seed-files.ts` (seed JSON, HTML, PNG, Copy link), `rule-link.ts` (URL hash), `user-presets.ts` (localStorage)       |
-| 7 `render/`           | lib, sim, state, components | three.js: `renderer.ts`, `voxel.ts` (mesher, 3³ macro grouping), `orbit-controls.ts`, `palettes.ts`, `tier.ts`                    |
-| 8 `features/`, `app/` | all earlier layers          | `setup-panel.ts` (controls + top-bar view), `splash.ts` (boot stages + emblem); `app/app.ts` wires them                           |
+| Layer                 | May import                                 | Contents                                                                                                                                              |
+| --------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 `lib/`              | —                                          | `math.ts` (keep as-is), `noise.ts`, `colors.ts` (every colour: materials, palettes, scene + export themes)                                            |
+| 2 `sim/`              | lib                                        | `lattice.ts` (micro/macro scale, size limits), rules (+ rule limits / validation), Life, seeds, spatial, rule language, reactions                     |
+| 3 `compute/`          | lib, sim                                   | `gpu.ts`, the optional WebGPU Life backend                                                                                                            |
+| 4 `state/`            | lib, sim, compute                          | `simulation-session.ts`: simulation state, no DOM                                                                                                     |
+| 5 `components/`       | lib                                        | generic UI: `dom.ts` (element lookup and creation, full screen), `message-dialog.ts`, spec builders `control-panel.ts`, `top-bar.ts`, `help-pages.ts` |
+| 6 `store/`            | lib, sim, components                       | load / save: `seed-files.ts` (seed JSON, HTML, PNG, Copy link), `rule-link.ts` (URL hash), `user-presets.ts` (localStorage)                           |
+| 7 `render/`           | lib, sim, state, components                | three.js: `renderer.ts`, `voxel.ts` (mesher, 3³ macro grouping), `orbit-controls.ts`, `palettes.ts`, `tier.ts`                                        |
+| 8 `ui/`               | lib, sim, state, components, store, render | UI as data, no DOM: `world-controls.ts` (WORLD_CONTROLS, readout texts), `top-bar.ts` (TOP_BAR), `help.ts` (HELP_INTRO, HELP_PAGES)                   |
+| 9 `features/`, `app/` | all earlier layers                         | `setup-panel.ts` (bindings + SimulationView), `splash.ts` (boot stages + emblem); `app/app.ts` wires them                                             |
 
 - Put new code in the earliest layer that can hold it; keep files small but don't split a module
   below one coherent purpose (merge tiny helpers into their functional home instead).
@@ -39,10 +40,17 @@ and `sim/` stay pure (no DOM, storage, network or timers). `npm run layers` enfo
   yet. Confirm callers before extending them.
 - Load / save code (files, links, browser storage, and any future database sync) goes in `store/`;
   `db/cellular_life.sql` is the Supabase schema for saved presets.
-- `index.html` and `src/styles/app.css` define the app shell, splash, help dialog and responsive
-  layout. Reference public assets in `index.html` by root-absolute path (`/icons/icon.svg`): Vite
+- `index.html` is a small shell (splash, dialogs, empty top bar, stage and `#setup-body`); with
+  `src/styles/app.css` it defines the responsive layout. The top bar, World controls and Help pages
+  are built from the data specs in `ui/` (TOP_BAR, WORLD_CONTROLS, HELP_PAGES), whose
+  options, limits and defaults come from the shared constants; never hard-code them in HTML. Reference public assets in `index.html` by root-absolute path (`/icons/icon.svg`): Vite
   adds the `/cellular-life/` base in dev and build, whereas `%BASE_URL%` doubles it in dev.
-- Keep the help dialog in `index.html` in step with the controls it describes.
+- Each WORLD_CONTROLS section carries its own `help` bullets (one Help page per section, opened by
+  its ? button); keep them in step with the fields. Menu options are sorted alphabetically
+  (`sortChoices`); mark fixed entries such as Custom with `pinned`. Narrow a select's value with
+  `isChoice` against the same labelled list that built its options, and bind with `listeners()`
+  (`components/dom.ts`). Settings go straight to the session; only actions that also touch the
+  panel, store or renderer go through `ControlActions` (`restyle` changes the view and wakes it).
 - `src/styles/` holds all CSS, imported in cascade order by `src/main.ts`: `app.css` (layout and
   splash), `theme.css` (theme tokens), then the components `form-controls.css` (fields),
   `topbar.css`, `setup-panel.css` and `dialog.css`. Each component reads the theme tokens through

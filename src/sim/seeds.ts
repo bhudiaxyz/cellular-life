@@ -2,10 +2,11 @@
  * Seed creation and validation.
  *
  * Purpose
- *   Create deterministic initial lattices and validate imported seed data.
+ *   Create deterministic initial lattices and validate imported seed data, and list the seed
+ *   patterns and simulation models with their menu labels (SEED_KINDS, SIMULATION_MODES).
  *
  * Usage
- *   Called by SimulationSession and ../store/seed-files.ts.
+ *   Called by SimulationSession and ../store/seed-files.ts; the lists build ../ui/world-controls.ts.
  *
  * Highlights
  *   - Generated seeds warm the sparse index used by the Life stepper.
@@ -19,34 +20,38 @@ import {
     isNeighbourOffset,
     MAX_STATES,
     type Boundary,
+    type Combine,
     type NeighbourOffset,
     type Neighbourhood,
     type Rule,
 } from "./rules";
 import { MAX_LATTICE, MICRO_PER_MACRO } from "./lattice";
 
-/** The seed generators, in the order the seed-pattern menu lists them. */
+/** The seed generators and their menu labels, in menu order (the first is the default). */
 export const SEED_KINDS = [
-    "random",
-    "sphere",
-    "shell",
-    "noise",
-    "cross",
-    "sand",
-    "water",
-    "box",
-    "macro-clusters",
+    { value: "sphere", label: "Organic sphere" },
+    { value: "shell", label: "Hollow shell" },
+    { value: "cross", label: "3D cross" },
+    { value: "random", label: "Random field" },
+    { value: "noise", label: "Sparse noise" },
+    { value: "sand", label: "Sand pile" },
+    { value: "water", label: "Water volume" },
+    { value: "box", label: "Centred box · preset seed" },
+    { value: "macro-clusters", label: "Macro clusters · 3³ cores" },
 ] as const;
 
-export type SeedKind = (typeof SEED_KINDS)[number];
+export type SeedKind = (typeof SEED_KINDS)[number]["value"];
 
 /** Share of cells a generated seed fills, before its pattern shapes it. */
 export const DEFAULT_DENSITY = 0.22;
 
-/** Whether a value names a seed generator. */
-export function isSeedKind(value: unknown): value is SeedKind {
-    return SEED_KINDS.includes(value as SeedKind);
-}
+/** The simulation models with their menu labels (the first is the default). */
+export const SIMULATION_MODES = [
+    { value: "life", label: "Life · birth / survival" },
+    { value: "spatial", label: "Spatial matter · local interactions" },
+] as const;
+
+export type SimulationMode = (typeof SIMULATION_MODES)[number]["value"];
 
 export interface SeedData {
     programSource?: string;
@@ -54,11 +59,11 @@ export interface SeedData {
     size: number;
     cells: number[];
     rule: string;
-    simulationMode?: "life" | "spatial";
+    simulationMode?: SimulationMode;
     maskName?: string;
     ruleConfig?: Rule;
     ruleSets?: Rule[];
-    combine?: "union" | "intersection";
+    combine?: Combine;
     neighbourMask?: NeighbourOffset[];
     neighbourhood?: Neighbourhood;
     boundary?: Boundary;
@@ -154,6 +159,22 @@ export function makeSeed(
             }
     prepareSparseIndex(cells);
     return cells;
+}
+
+/**
+ * Make a seed symmetric in x, y and z: the low corner octant is reflected into the other seven, so
+ * a symmetric rule grows a symmetric, crystal-like structure. Returns a new lattice.
+ */
+export function mirrorSeed(cells: Uint8Array, size: number): Uint8Array {
+    const out = new Uint8Array(cells.length);
+
+    /** The coordinate's reflection into the low half of its axis. */
+    const low = (c: number) => Math.min(c, size - 1 - c);
+    for (let z = 0; z < size; z++)
+        for (let y = 0; y < size; y++)
+            for (let x = 0; x < size; x++) out[index3(x, y, z, size)] = cells[index3(low(x), low(y), low(z), size)];
+    prepareSparseIndex(out);
+    return out;
 }
 
 /** Serialize the base lattice fields into the versioned seed shape. */

@@ -77,9 +77,7 @@ dialog::backdrop {
 }
 
 .help-body h3 {
-    margin: 26px 0 10px;
-    padding-top: 20px;
-    border-top: 1px solid var(--theme-border);
+    margin: 0 0 10px;
     color: var(--theme-text);
     font: 500 11px var(--theme-font-mono);
     letter-spacing: 1.1px;
@@ -118,4 +116,134 @@ dialog::backdrop {
     border: 1px solid var(--theme-border);
     border-radius: 4px;
     font: 11px var(--theme-font-mono);
+}
+
+/* Help pages: one at a time, with a ◀ ▶ pager below (components/help-pages.ts). */
+.help-page {
+    min-height: 260px;
+}
+
+.help-pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 18px;
+}
+
+.help-pager button {
+    width: 36px;
+    padding: 6px 0;
+}
+
+.help-step {
+    min-width: 15em;
+    color: var(--theme-text-secondary);
+    font: 500 11px var(--theme-font-mono);
+    text-align: center;
+}
+
+/* Help search: a toggle button opens the field; matches replace the page until one is chosen. */
+.help-search {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.help-search-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.help-search-toggle svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+}
+
+.help-search-field {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+}
+
+.help-search input {
+    flex: 1;
+    min-width: 0;
+    padding-right: 34px;
+}
+
+/* Our own clear button replaces the browser's, which not every browser shows. */
+.help-search input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.help-search-clear {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--theme-text-secondary);
+    font-size: 16px;
+    line-height: 1;
+    transform: translateY(-50%);
+}
+
+.help-search-clear:hover,
+.help-search-clear:focus-visible {
+    color: var(--theme-text);
+}
+
+.help-body .help-results {
+    display: grid;
+    gap: 6px;
+    min-height: 260px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    align-content: start;
+}
+
+.help-result {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    padding: 8px 10px;
+    text-align: left;
+    font: inherit;
+}
+
+.help-result b {
+    color: var(--theme-accent);
+    font: 500 10px var(--theme-font-mono);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.help-empty {
+    color: var(--theme-text-secondary);
+}
+
+.help-hit {
+    border-radius: 4px;
+    background: var(--theme-surface-inset);
+    outline: 1px solid var(--theme-accent);
+    outline-offset: 2px;
+}
+
+/* Hidden wins over the display rules above. */
+.help-pager[hidden],
+.help-body .help-results[hidden],
+.help-search-field[hidden],
+.help-search-clear[hidden] {
+    display: none;
 }

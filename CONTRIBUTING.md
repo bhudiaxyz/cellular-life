@@ -37,7 +37,8 @@ The application has two simulation modes:
 responsibilities:
 
 1. `SimulationSession` owns mutable automata state and simulation actions.
-2. `bindControls` (`features/setup-panel.ts`) translates DOM and keyboard events into actions.
+2. `bindControls` (`features/setup-panel.ts`) builds the `ui/` specs and translates DOM and
+   keyboard events into session calls, or app actions where the panel, store or renderer is involved.
 3. `SimulationView` (same file) projects read-only session state into controls and the renderer.
 4. `AutomataRenderer` displays the current lattice and reports picked cells.
 
@@ -46,7 +47,7 @@ should not implement rule logic.
 
 ## 3. Architecture
 
-Eight layers; each imports only from the layers before it (enforced by `npm run layers`, see
+Nine layers; each imports only from the layers before it (enforced by `npm run layers`, see
 `scripts/layers.ts` and AGENTS.md "Architecture"). Features never import each other, and `lib/` and
 `sim/` are pure: no DOM, storage, network or timers.
 
@@ -57,16 +58,19 @@ src/sim/          2  pure automata: lattice (micro/macro scale, size limits), ru
                      rule-language, advanced-spatial, reactions, world (sparse chunked world)
 src/compute/      3  gpu.ts, the optional WebGPU Life backend
 src/state/        4  simulation-session.ts: simulation state and stepping, no DOM
-src/components/   5  generic UI: dom.ts (element lookup, full screen), message-dialog.ts
+src/components/   5  generic UI: dom.ts (element lookup and creation, full screen), message-dialog.ts,
+                     control-panel.ts, top-bar.ts and help-pages.ts (build UI from specs)
 src/store/        6  load / save: seed-files.ts (seed JSON, standalone HTML, PNG, Copy link),
                      rule-link.ts (share-link URL hash), user-presets.ts (presets in localStorage)
 src/render/       7  three.js: renderer.ts, voxel.ts (mesher, 3³ macro grouping),
                      orbit-controls.ts, palettes.ts, tier.ts (GPU tier detection and quality settings)
-src/features/     8  setup-panel.ts (panel / top-bar bindings and view), splash.ts (boot stages
+src/ui/           8  UI as data, no DOM: world-controls.ts, top-bar.ts, help.ts (the specs the
+                     components build)
+src/features/     9  setup-panel.ts (panel / top-bar bindings and view), splash.ts (boot stages
                      and the voxel emblem)
-src/app/app.ts    8  composition root; src/main.ts is the browser entry
+src/app/app.ts    9  composition root; src/main.ts is the browser entry
 db/                  cellular_life.sql: Supabase schema for saved presets (not used by the app yet)
-index.html           app shell, help dialog and splash markup
+index.html           small shell: splash, dialogs and empty hosts the code fills
 src/styles/          app.css, theme.css (tokens), form-controls.css, topbar.css, setup-panel.css,
                      dialog.css: component styles, each with its own skinning tokens
 ```
@@ -80,7 +84,10 @@ The bounded lattice is a flat `Uint8Array` of `size ** 3` microvoxels. The index
 above `1` represent refractory decay; in spatial mode, the values identify materials.
 
 Each generation reads the previous buffer and writes a new buffer. Keep this synchronous update
-model: the order in which cells are visited must not change the result.
+model: the order in which cells are visited must not change the result. After each step the
+session classifies it with `classifyStep` (`sim/lattice.ts`): `stable` when nothing changed (a run
+pauses itself), `period-2` when it returned to the generation before last. `mirrorSeed`
+(`sim/seeds.ts`) reflects a seed's low octant into the other seven when Mirror seed is on.
 
 The engine supports Moore and von Neumann neighborhoods, built-in or custom masks, dead or wrapping
 boundaries, multiple rule sets, and union or intersection composition. Rule definitions and masks
@@ -179,7 +186,10 @@ Preserve visible error reporting if initialization fails.
 
 ## 11. Input and UI
 
-The interface is defined in `index.html`. All CSS lives in `src/styles/`, imported in cascade order
+`index.html` is a small shell; the top bar, World controls and Help pages are built at startup from
+the TOP_BAR, WORLD_CONTROLS and HELP_PAGES specs in `ui/`, so options, limits
+and defaults come from the shared constants (rules, lattice, seeds, session, renderer). Menu options
+are listed alphabetically; entries such as Custom, Default and Erase are `pinned` in place. All CSS lives in `src/styles/`, imported in cascade order
 by `src/main.ts`: `app.css` handles layout and the splash, `theme.css` holds the theme tokens, and
 each component has its own file (`form-controls.css` for every field, `topbar.css`,
 `setup-panel.css`, `dialog.css`). The default palette is selected by the document's `data-theme`
@@ -187,15 +197,18 @@ attribute. Add themes by defining the same `--theme-*` custom properties in `the
 one component, override its own tokens (`--field-*`, `--topbar-*`, `--panel-*`) for that theme. The
 top bar shows the live run: generation, occupied voxels, the last step's births / deaths and time,
 the active rule, status and compute backend. The setup panel collapses to a rail (to its header on
-phones), each numbered section folds from its title (expanded by default), and the top bar's help
-button opens the setup guide. Voxel appearance adds Colour by (palette, density, age,
+phones), each numbered section folds from its title (expanded by default), the top bar's help
+button opens Help (paged like the other projects' How to play, ◀ ▶, with a Search that jumps to
+any paragraph), and each section's ? opens its own page. In Additional rule sets a click toggles
+one rule set, without Ctrl / Cmd. Voxel appearance adds Colour by (palette, density, age,
 neighbours, radial, layers), Cell outlines (a shader band on `SOLID`, switched by a uniform), a
 Slice through the x layers, and an optional close-up depth of field on the high tier.
-`features/setup-panel.ts` binds UI events and keyboard shortcuts. The 3D stage supports
+`features/setup-panel.ts` binds UI events and keyboard shortcuts with `listeners()`, narrowing
+select values with `isChoice`. The 3D stage supports
 drag-to-orbit, click-to-paint, wheel zoom down to inside the lattice, and W / S to fly the view
 forward and back. Keep labels accessible and insert dynamic text with `textContent`.
 
-The help dialog in `index.html` documents every control; update it with the controls. Public
+Each WORLD_CONTROLS section's `help` bullets document its controls; update them with the fields. Public
 assets (icons, manifest) are linked by root-absolute path such as `/icons/icon.svg`, which Vite
 prefixes with the `/cellular-life/` base in dev and build; `%BASE_URL%` would double it in dev.
 

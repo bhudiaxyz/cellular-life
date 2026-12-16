@@ -5,7 +5,8 @@
  *   Render voxel states as instanced, shaded micro-voxel geometry.
  *
  * Usage
- *   Owned by app.ts; pointer picks are routed back as lattice indices.
+ *   Owned by app.ts; pointer picks are routed back as lattice indices. Panel and pan-pad changes
+ *   reach it through the app's restyle(), which redraws.
  *
  * Highlights
  *   - The rule engine's microvoxels stay independent; uniform, complete 3³ blocks are rendered
@@ -72,6 +73,8 @@ const HEIGHT_BASE = 0.82,
 const MIN_REACH = 4;
 /** Palette colouring: the per-voxel hue spread, so neighbouring voxels of one material vary. */
 const HUE_JITTER = 0.04;
+/** The other colour modes: the per-voxel lightness spread, so a band of one colour isn't flat. */
+const LIGHT_JITTER = 0.08;
 /** Shade spread between the micro voxels on a macro voxel's faces (voxel.ts's default is 0.12). */
 const MACRO_TILE_SHADE = 0.3;
 
@@ -79,7 +82,22 @@ const MACRO_TILE_SHADE = 0.3;
  * How Life cells are coloured: material palette, neighbour density (a warm tint on sparse fronts),
  * generations survived, a hue per neighbour count, a hue by distance from the centre, or bands.
  */
-export type ColorMode = "palette" | "density" | "age" | "neighbours" | "radial" | "layer";
+export type ColorMode = (typeof COLOR_MODES)[number]["value"];
+
+/** The on-screen pad's moves: one step in a direction, or back to the centre (panStep). */
+export const PAN_DIRECTIONS = ["left", "right", "up", "down", "centre"] as const;
+
+export type PanDirection = (typeof PAN_DIRECTIONS)[number];
+
+/** The colour modes with their menu labels (the first is the default). */
+export const COLOR_MODES = [
+    { value: "palette", label: "Palette · material colours" },
+    { value: "density", label: "Density · occupied neighbours" },
+    { value: "age", label: "Age · generations survived" },
+    { value: "neighbours", label: "Neighbours · hue per count" },
+    { value: "radial", label: "Radial · hue by distance from centre" },
+    { value: "layer", label: "Layers · bands from the centre" },
+] as const;
 /** Layer colouring: the band width in cells, and the hue step between bands. */
 const LAYER_CELLS = 4,
     LAYER_HUE = 0.13;
@@ -452,6 +470,8 @@ export class AutomataRenderer {
                             0.55
                         );
                     }
+                    // The other modes colour by a measure, so vary lightness rather than hue.
+                    if (mode !== "palette") this.color.offsetHSL(0, 0, (voxelHash(y, z, x) - 0.5) * LIGHT_JITTER);
                     this.color.multiplyScalar(tone);
                     if (animate && s === 1 && prev[i] !== 1) {
                         const { r, g, b } = this.color;
@@ -599,16 +619,15 @@ export class AutomataRenderer {
         target.clampScalar(-reach, reach);
     }
 
-    /** Move the view by a share of its height in one direction (the on-screen pad's buttons). */
-    panStep(direction: "left" | "right" | "up" | "down") {
+    /** Move the view by a share of its height in one direction, or centre it (the on-screen pad). */
+    panStep(direction: PanDirection) {
+        if (direction === "centre") {
+            this.controls.target.set(0, 0, 0);
+            return;
+        }
         const step = this.viewHeight() * PAN_STEP;
         const [dx, dy] = { left: [step, 0], right: [-step, 0], up: [0, step], down: [0, -step] }[direction];
         this.pan(dx, dy);
-    }
-
-    /** Return the view's centre to the middle of the lattice. */
-    recentre() {
-        this.controls.target.set(0, 0, 0);
     }
 
     /** Resize the drawing buffer within the tier's pixel-ratio cap and budget, and update the camera. */

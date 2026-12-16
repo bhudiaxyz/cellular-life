@@ -5,7 +5,8 @@
  *   Own mutable automata state and operations without reading or writing DOM elements.
  *
  * Usage
- *   Created by app.ts; UI modules observe its published state instead of mutating it.
+ *   Created by app.ts. The panel bindings (features/setup-panel.ts) call its setters directly; UI
+ *   modules observe its published state (onChange) instead of mutating it.
  *
  * Highlights
  *   - No DOM or renderer imports; the same session operations remain headless-testable.
@@ -13,20 +14,31 @@
  * See also: ../sim/life.ts, ../features/setup-panel.ts, ../app/app.ts.
  */
 import {
+    findPreset,
     PRESETS,
     NEIGHBOUR_MASKS,
     clampStates,
     copyRule,
     CUSTOM_RULE,
     parseCounts,
+    MAX_RULE_SETS,
     type Boundary,
+    type Combine,
     type EngineConfig,
     type Rule,
     type Neighbourhood,
     type PresetSeed,
 } from "../sim/rules";
-import { DEFAULT_DENSITY, makeSeed, exportSeed, type SeedData, type SeedKind } from "../sim/seeds";
-import { DEFAULT_LATTICE, snapLattice } from "../sim/lattice";
+import {
+    DEFAULT_DENSITY,
+    makeSeed,
+    mirrorSeed,
+    exportSeed,
+    type SeedData,
+    type SeedKind,
+    type SimulationMode,
+} from "../sim/seeds";
+import { classifyStep, DEFAULT_LATTICE, snapLattice, type Stability } from "../sim/lattice";
 import { generationChange, step, population, invalidateSparseIndex } from "../sim/life";
 import { stepSpatial } from "../sim/spatial";
 import { WebGPUAutomata } from "../compute/gpu";
@@ -40,11 +52,11 @@ export interface SimulationState {
     neighbourhood: Neighbourhood;
     boundary: Boundary;
     extraRules: Rule[];
-    combine: "union" | "intersection";
+    combine: Combine;
     maskName: string;
     customMask: [number, number, number][];
-    computeMode: "auto" | "cpu";
-    simulationMode: "life" | "spatial";
+    computeMode: ComputeMode;
+    simulationMode: SimulationMode;
     cells: Uint8Array;
     generation: number;
     running: boolean;
@@ -56,7 +68,25 @@ export interface SimulationState {
     boxSeed: PresetSeed;
     /** The last generation's change (cells born and died) and its compute time; null at a seed. */
     lastStep: { born: number; died: number; ms: number } | null;
+    /** Whether new seeds are reflected to be symmetric in x, y and z (mirrorSeed). */
+    mirror: boolean;
+    /**
+     * How the lattice is behaving: still changing, stable (the last step changed nothing; a run
+     * pauses itself), or repeating every two generations.
+     */
+    stability: Stability;
 }
+
+export type ComputeMode = (typeof COMPUTE_MODES)[number]["value"];
+
+/** The compute backends with their menu labels (the first is the default). */
+export const COMPUTE_MODES = [
+    { value: "auto", label: "Automatic · WebGPU when supported" },
+    { value: "cpu", label: "CPU fallback" },
+] as const;
+
+/** The step interval in ms: the speed slider's range and step, and the starting interval. */
+export const SPEED = { min: 40, max: 1000, step: 20, initial: 120 } as const;
 
 export class SimulationSession {
     private readonly state: SimulationState = {
@@ -73,16 +103,20 @@ export class SimulationSession {
         cells: new Uint8Array(DEFAULT_LATTICE ** 3),
         generation: 0,
         running: false,
-        interval: 120,
+        interval: SPEED.initial,
         program: null,
         density: DEFAULT_DENSITY,
         seedKind: "sphere",
         boxSeed: { density: 0.3, radius: 5 },
         lastStep: null,
+        mirror: false,
+        stability: "evolving",
     };
     private gpu: WebGPUAutomata | null = null;
     /** The lattice at generation 0, kept apart from the live cells so restart() can return to it. */
     private seed: Uint8Array = this.state.cells.slice();
+    /** The generation before the last, to spot a period-2 oscillation; null after any edit. */
+    private beforeLast: Uint8Array | null = null;
     private timer = 0;
     private stepping = false;
     onChange: ((state: Readonly<SimulationState>) => void) | null = null;
@@ -111,6 +145,7 @@ export class SimulationSession {
         invalidateSparseIndex(this.state.cells);
         // Cells painted before the first step belong to the seed.
         if (this.state.generation === 0) this.seed = this.state.cells.slice();
+        this.clearStability();
         this.publish();
     }
 
@@ -138,6 +173,7 @@ export class SimulationSession {
         this.state.cells = this.seed.slice();
         this.state.generation = 0;
         this.state.lastStep = null;
+        this.clearStability();
         this.publish();
     }
 
@@ -149,7 +185,7 @@ export class SimulationSession {
 
     /** Apply a named preset, returning null when no preset matches. */
     setPreset(name: string): Rule | null {
-        const preset = PRESETS.find((candidate) => candidate.name === name);
+        const preset = findPreset(name);
         if (!preset) return null;
         this.state.rule = copyRule(preset);
         this.state.neighbourhood = preset.neighbourhood ?? "moore";
@@ -175,7 +211,7 @@ export class SimulationSession {
     }
 
     /** Select classic Life or programmable spatial-state stepping. */
-    setSimulationMode(mode: "life" | "spatial") {
+    setSimulationMode(mode: SimulationMode) {
         this.state.simulationMode = mode;
         this.updateComputeStatus();
         this.publish();
@@ -192,16 +228,16 @@ export class SimulationSession {
     }
 
     /** Set how selected rules combine their outputs. */
-    setCombine(combine: "union" | "intersection") {
+    setCombine(combine: Combine) {
         this.state.combine = combine;
     }
 
-    /** Resolve and store up to three additional named rules. */
+    /** Resolve and store the additional named rules (up to MAX_RULE_SETS - 1). */
     setExtraRules(names: string[]) {
         this.state.extraRules = names
-            .map((name) => PRESETS.find((preset) => preset.name === name))
+            .map(findPreset)
             .filter((preset): preset is Rule => !!preset)
-            .slice(0, 3);
+            .slice(0, MAX_RULE_SETS - 1);
     }
 
     /** Select a built-in or custom neighborhood mask by name. */
@@ -216,7 +252,7 @@ export class SimulationSession {
     }
 
     /** Choose automatic GPU acceleration or CPU-only stepping. */
-    setComputeMode(mode: "auto" | "cpu") {
+    setComputeMode(mode: ComputeMode) {
         this.state.computeMode = mode;
         this.updateComputeStatus();
     }
@@ -279,13 +315,12 @@ export class SimulationSession {
         invalidateSparseIndex(this.state.cells);
         this.state.generation = 0;
         this.state.lastStep = null;
+        this.clearStability();
         this.seed = this.state.cells.slice();
         if (data.ruleConfig) this.state.rule = copyRule(data.ruleConfig);
-        else {
-            const preset = PRESETS.find((candidate) => candidate.name === data.rule);
-            if (preset) this.state.rule = copyRule(preset);
-        }
-        this.state.extraRules = (data.ruleSets ?? []).slice(0, 3);
+        // An unknown (renamed or removed) preset name loads the default preset.
+        else this.state.rule = copyRule(findPreset(data.rule) ?? PRESETS[0]);
+        this.state.extraRules = (data.ruleSets ?? []).slice(0, MAX_RULE_SETS - 1);
         this.state.simulationMode = data.simulationMode ?? "life";
         this.state.program = data.programSource ? parseRuleProgram(data.programSource) : null;
         this.state.maskName = data.maskName ?? "default";
@@ -308,9 +343,12 @@ export class SimulationSession {
     /** A seed of the selected kind at the current size; "box" uses the preset's fill and half-edge. */
     private newSeed(seed?: number) {
         const { size, seedKind, density, boxSeed } = this.state;
-        if (seedKind !== "box") return makeSeed(size, seedKind, density, seed);
         const radius = boxSeed.relative ? (boxSeed.radius * size) / 2 : boxSeed.radius;
-        return makeSeed(size, "box", boxSeed.density, seed, radius);
+        const cells =
+            seedKind === "box"
+                ? makeSeed(size, "box", boxSeed.density, seed, radius)
+                : makeSeed(size, seedKind, density, seed);
+        return this.state.mirror ? mirrorSeed(cells, size) : cells;
     }
 
     /** Make cells the new seed: the live lattice at generation 0, with a kept copy for restart(). */
@@ -318,6 +356,7 @@ export class SimulationSession {
         this.state.cells = cells;
         this.state.generation = 0;
         this.state.lastStep = null;
+        this.clearStability();
         this.seed = cells.slice();
         this.publish();
     }
@@ -334,7 +373,7 @@ export class SimulationSession {
         return {
             size: state.size,
             rule: state.rule,
-            ruleSets: [state.rule, ...state.extraRules].slice(0, 4),
+            ruleSets: [state.rule, ...state.extraRules].slice(0, MAX_RULE_SETS),
             combine: state.combine,
             neighbourhood: state.neighbourhood,
             boundary: state.boundary,
@@ -365,21 +404,43 @@ export class SimulationSession {
                     });
                 else state.cells = step(state.cells, this.currentConfig());
             }
-            state.generation++;
-            state.lastStep = { ...generationChange(prev, state.cells), ms: performance.now() - started };
-            this.publish();
+            this.finishStep(prev, started);
         } catch (error) {
             console.warn("GPU step failed; using CPU", error);
             this.gpu?.dispose();
             this.gpu = null;
             this.updateComputeStatus();
             state.cells = step(state.cells, this.currentConfig());
-            state.generation++;
-            state.lastStep = { ...generationChange(prev, state.cells), ms: performance.now() - started };
-            this.publish();
+            this.finishStep(prev, started);
         } finally {
             this.stepping = false;
         }
+    }
+
+    /**
+     * Count the new generation, record its change and stability, and publish it. A stable lattice
+     * can never change again, so a run pauses itself.
+     */
+    private finishStep(prev: Uint8Array, started: number) {
+        const state = this.state;
+        state.generation++;
+        state.lastStep = { ...generationChange(prev, state.cells), ms: performance.now() - started };
+        state.stability = classifyStep(this.beforeLast, prev, state.cells);
+        this.beforeLast = prev;
+        if (state.stability === "stable" && state.running) this.pause();
+        else this.publish();
+    }
+
+    /** Forget the stability history: the lattice was edited, so earlier generations don't count. */
+    private clearStability() {
+        this.state.stability = "evolving";
+        this.beforeLast = null;
+    }
+
+    /** Make new seeds symmetric in x, y and z, or not, and reseed. */
+    setMirror(on: boolean) {
+        this.state.mirror = on;
+        this.reseed();
     }
 
     /** Stop automatic stepping and publish the paused state. */

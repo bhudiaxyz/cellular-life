@@ -29,8 +29,9 @@ const ALLOWED: Record<string, readonly string[]> = {
     components: ["lib"],
     store: ["lib", "sim", "components"],
     render: ["lib", "sim", "state", "components"],
-    features: ["lib", "sim", "compute", "state", "components", "store", "render"],
-    app: ["lib", "sim", "compute", "state", "components", "store", "render", "features"],
+    ui: ["lib", "sim", "state", "components", "store", "render"],
+    features: ["lib", "sim", "compute", "state", "components", "store", "render", "ui"],
+    app: ["lib", "sim", "compute", "state", "components", "store", "render", "ui", "features"],
     "main.ts": ["app"],
 };
 

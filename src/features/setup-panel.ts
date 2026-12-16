@@ -2,229 +2,69 @@
  * Experiment Setup panel and top-bar readout: input bindings and the presentation of session state.
  *
  * Purpose
- *   Bind the panel's controls, transport, keyboard shortcuts, help, pan pad and full screen to app
- *   actions (bindControls), and render session state into the panel and top bar (SimulationView).
+ *   Build the top bar, World controls and Help from their ui/ specs, bind the controls, transport,
+ *   keyboard shortcuts, help, pan pad and full screen (bindControls), and render session state into
+ *   the panel and top bar (SimulationView).
  *
  * Usage
- *   app.ts calls bindControls(app) at startup and owns one SimulationView once the renderer exists.
+ *   app.ts calls bindControls(app, session) at startup and owns one SimulationView once the renderer
+ *   exists.
  *
  * Highlights
+ *   - Simulation settings go straight to the session; only actions that also touch the panel, the
+ *     store or the renderer go through ControlActions (restyle redraws via wake()).
+ *   - Select values are narrowed with isChoice against the same lists that built the options.
  *   - Dynamic labels use textContent; listeners are removed by the returned cleanup.
- *   - Simulation data stays in state/simulation-session.ts; this file only reads and forwards it.
  *
- * See also: ../state/simulation-session.ts, ../app/app.ts, ../../index.html.
+ * See also: ../ui/world-controls.ts, ../state/simulation-session.ts, ../app/app.ts.
  */
 import {
+    BOUNDARIES,
+    COMBINES,
     CUSTOM_RULE,
+    findPreset,
     isNeighbourOffset,
-    PRESETS,
-    toNeighbourhood,
-    type Boundary,
-    type Neighbourhood,
-    type NeighbourOffset,
+    NEIGHBOURHOODS,
     type Rule,
 } from "../sim/rules";
 import { EXAMPLE_PROGRAM } from "../sim/rule-language";
-import { isSeedKind, type SeedData, type SeedKind } from "../sim/seeds";
-import { MACRO_CELLS, MICRO_PER_MACRO } from "../sim/lattice";
-import { canFullscreen, toggleFullscreen, requireElement } from "../components/dom";
-import { showMessageDialog } from "../components/message-dialog";
-import type { AutomataRenderer, ColorMode } from "../render/renderer";
+import { SEED_KINDS, SIMULATION_MODES, type SeedData, type SimulationMode } from "../sim/seeds";
+import { MACRO_CELLS } from "../sim/lattice";
 import { population } from "../sim/life";
-import type { SimulationState } from "../state/simulation-session";
+import { buildPanel, isChoice, sortChoices } from "../components/control-panel";
+import { buildHelpPages } from "../components/help-pages";
+import { buildTopBar } from "../components/top-bar";
+import { canFullscreen, listeners, requireElement, toggleFullscreen } from "../components/dom";
+import { showMessageDialog } from "../components/message-dialog";
+import { COLOR_MODES, PAN_DIRECTIONS, type AutomataRenderer } from "../render/renderer";
+import { COMPUTE_MODES, SPEED, type SimulationSession, type SimulationState } from "../state/simulation-session";
+import { HELP_INTRO, HELP_PAGES } from "../ui/help";
+import { TOP_BAR } from "../ui/top-bar";
+import { SLICE, sizeText, sliceText, speedText, WORLD_CONTROLS } from "../ui/world-controls";
 
+/** What the panel needs from the app beyond the session: actions that also touch the panel or view. */
 export interface ControlActions {
-    toggleRun(): void;
-    oneStep(): void;
-    reset(): void;
-    reseed(): void;
-    restart(): void;
-    panView(direction: "left" | "right" | "up" | "down" | "centre"): void;
+    /** Change how the renderer draws or frames the view, then redraw. */
+    restyle(change: (renderer: AutomataRenderer) => void): void;
     setPreset(name: string): void;
-    setCustomRule(birth: string, survive: string, states: string): void;
-    setSimulationMode(mode: "life" | "spatial"): void;
-    setNeighbourhood(neighbourhood: Neighbourhood): void;
-    setBoundary(boundary: Boundary): void;
-    setCombine(combine: "union" | "intersection"): void;
-    setExtraRules(names: string[]): void;
-    setMaskName(name: string): void;
-    setCustomMask(mask: NeighbourOffset[]): void;
-    setComputeMode(mode: "auto" | "cpu"): void;
     setSize(size: number): void;
-    setSpeed(interval: number): void;
-    setSeedKind(kind: SeedKind): void;
     applyProgram(source: string): string;
-    setPalette(name: string): void;
-    setColorMode(mode: ColorMode): void;
-    setSlice(fraction: number): void;
-    setDepthOfField(on: boolean): void;
-    setOutlines(on: boolean): void;
     savePreset(name: string): void;
     deletePreset(): void;
     onKeydown(event: KeyboardEvent): void;
 }
 
-/** The size slider label: the micro-lattice edge and the most macro voxels along it. */
-function sizeText(size: number) {
-    return `${size}³ micro · up to ${Math.floor(size / MICRO_PER_MACRO)}³ macro`;
+/** Parse custom mask text ("x,y,z; x,y,z") into its valid offsets, without duplicates. */
+function parseMask(raw: string) {
+    const offsets = raw
+        .split(";")
+        .map((part): unknown => part.split(",").map(Number))
+        .filter(isNeighbourOffset);
+    return Array.from(new Map(offsets.map((offset) => [offset.join(","), offset] as const)).values());
 }
 
-/** Narrow a pan button's data-pan value to a supported direction. */
-function isPanDirection(value: string | undefined): value is "left" | "right" | "up" | "down" | "centre" {
-    return value === "left" || value === "right" || value === "up" || value === "down" || value === "centre";
-}
-
-/** Bind app controls to actions and return a cleanup function for their listeners. */
-export function bindControls(actions: ControlActions): () => void {
-    const controller = new AbortController();
-    const { signal } = controller;
-    requireElement<HTMLButtonElement>("#run").addEventListener("click", () => actions.toggleRun(), { signal });
-    requireElement<HTMLButtonElement>("#step").addEventListener("click", () => actions.oneStep(), { signal });
-    requireElement<HTMLButtonElement>("#reset").addEventListener("click", () => actions.reset(), { signal });
-    requireElement<HTMLButtonElement>("#randomise").addEventListener("click", () => actions.reseed(), { signal });
-    requireElement<HTMLButtonElement>("#restart").addEventListener("click", () => actions.restart(), { signal });
-
-    const rule = requireElement<HTMLSelectElement>("#rule");
-    rule.addEventListener(
-        "change",
-        () => {
-            if (PRESETS.some((preset) => preset.name === rule.value)) actions.setPreset(rule.value);
-        },
-        { signal }
-    );
-    const birth = requireElement<HTMLInputElement>("#birth"),
-        survive = requireElement<HTMLInputElement>("#survive"),
-        states = requireElement<HTMLInputElement>("#states");
-    [birth, survive, states].forEach((input) =>
-        input.addEventListener(
-            "change",
-            () => {
-                actions.setCustomRule(birth.value, survive.value, states.value);
-                rule.value = CUSTOM_RULE;
-            },
-            { signal }
-        )
-    );
-
-    requireElement<HTMLButtonElement>("#save-preset").addEventListener(
-        "click",
-        () => actions.savePreset(requireElement<HTMLInputElement>("#preset-name").value),
-        { signal }
-    );
-    requireElement<HTMLButtonElement>("#delete-preset").addEventListener("click", () => actions.deletePreset(), {
-        signal,
-    });
-    requireElement<HTMLSelectElement>("#simulation-mode").addEventListener(
-        "change",
-        (event) =>
-            actions.setSimulationMode(
-                (event.currentTarget as HTMLSelectElement).value === "spatial" ? "spatial" : "life"
-            ),
-        { signal }
-    );
-    requireElement<HTMLSelectElement>("#neighbourhood").addEventListener(
-        "change",
-        (event) => actions.setNeighbourhood(toNeighbourhood((event.currentTarget as HTMLSelectElement).value)),
-        { signal }
-    );
-    requireElement<HTMLSelectElement>("#boundary").addEventListener(
-        "change",
-        (event) => actions.setBoundary((event.currentTarget as HTMLSelectElement).value === "wrap" ? "wrap" : "dead"),
-        { signal }
-    );
-    requireElement<HTMLSelectElement>("#rule-combine").addEventListener(
-        "change",
-        (event) =>
-            actions.setCombine(
-                (event.currentTarget as HTMLSelectElement).value === "intersection" ? "intersection" : "union"
-            ),
-        { signal }
-    );
-    requireElement<HTMLSelectElement>("#rule-stack").addEventListener(
-        "change",
-        (event) =>
-            actions.setExtraRules(
-                Array.from((event.currentTarget as HTMLSelectElement).selectedOptions)
-                    .map((option) => PRESETS.find((preset) => preset.name === option.value)?.name)
-                    .filter((name): name is string => !!name)
-            ),
-        { signal }
-    );
-    requireElement<HTMLSelectElement>("#neighbour-mask").addEventListener(
-        "change",
-        (event) => actions.setMaskName((event.currentTarget as HTMLSelectElement).value),
-        { signal }
-    );
-    requireElement<HTMLTextAreaElement>("#custom-mask").addEventListener(
-        "change",
-        (event) => {
-            const raw = (event.currentTarget as HTMLTextAreaElement).value;
-            const offsets = raw
-                .split(";")
-                .map((part): unknown => part.split(",").map(Number))
-                .filter(isNeighbourOffset);
-            const unique = Array.from(new Map(offsets.map((offset) => [offset.join(","), offset] as const)).values());
-            actions.setCustomMask(unique);
-            requireElement<HTMLSelectElement>("#neighbour-mask").value = "custom";
-            if (!unique.length)
-                showMessageDialog(
-                    "Invalid neighbourhood mask",
-                    "Enter at least one valid offset, such as 1,0,0; -1,0,0."
-                );
-        },
-        { signal }
-    );
-    requireElement<HTMLSelectElement>("#compute-mode").addEventListener(
-        "change",
-        (event) => actions.setComputeMode((event.currentTarget as HTMLSelectElement).value === "cpu" ? "cpu" : "auto"),
-        { signal }
-    );
-
-    const size = requireElement<HTMLInputElement>("#size"),
-        sizeLabel = requireElement<HTMLElement>("#size-label");
-    size.addEventListener("input", () => (sizeLabel.textContent = sizeText(Number(size.value))), { signal });
-    size.addEventListener("change", () => actions.setSize(Number(size.value)), { signal });
-    const speed = requireElement<HTMLInputElement>("#speed"),
-        speedLabel = requireElement<HTMLElement>("#speed-label");
-    speed.addEventListener(
-        "input",
-        () => {
-            speedLabel.textContent = `${speed.value} ms`;
-            actions.setSpeed(Number(speed.value));
-        },
-        { signal }
-    );
-    requireElement<HTMLSelectElement>("#seed-kind").addEventListener(
-        "change",
-        (event) => {
-            const value = (event.currentTarget as HTMLSelectElement).value;
-            if (isSeedKind(value)) actions.setSeedKind(value);
-        },
-        { signal }
-    );
-    requireElement<HTMLButtonElement>("#load-example").addEventListener(
-        "click",
-        () => (requireElement<HTMLTextAreaElement>("#rule-program").value = EXAMPLE_PROGRAM),
-        { signal }
-    );
-    requireElement<HTMLButtonElement>("#apply-program").addEventListener(
-        "click",
-        () => {
-            const status = requireElement<HTMLElement>("#program-status");
-            try {
-                status.textContent = actions.applyProgram(requireElement<HTMLTextAreaElement>("#rule-program").value);
-            } catch (error) {
-                status.textContent = error instanceof Error ? error.message : "Could not compile program.";
-            }
-        },
-        { signal }
-    );
-    requireElement<HTMLSelectElement>("#palette").addEventListener(
-        "change",
-        (event) => actions.setPalette((event.currentTarget as HTMLSelectElement).value),
-        { signal }
-    );
-    // Foldable setup sections: each title toggles its section, all expanded at start.
+/** Make each section title fold its section, by click or Enter / Space; all start expanded. */
+function bindFolding(signal: AbortSignal) {
     for (const title of document.querySelectorAll<HTMLElement>("#setup-body .control-group > .group-title")) {
         title.setAttribute("role", "button");
         title.tabIndex = 0;
@@ -246,131 +86,239 @@ export function bindControls(actions: ControlActions): () => void {
             { signal }
         );
     }
-    requireElement<HTMLSelectElement>("#color-mode").addEventListener(
-        "change",
-        (event) => actions.setColorMode((event.currentTarget as HTMLSelectElement).value as ColorMode),
-        { signal }
-    );
-    const slice = requireElement<HTMLInputElement>("#slice"),
-        sliceLabel = requireElement<HTMLElement>("#slice-label");
-    slice.addEventListener(
-        "input",
-        () => {
-            const value = Number(slice.value);
-            sliceLabel.textContent = value >= 100 ? "All layers" : `${value}%`;
-            actions.setSlice(value / 100);
+}
+
+/** Bind app controls to the session and app actions, and return a cleanup function for their listeners. */
+export function bindControls(actions: ControlActions, session: SimulationSession): () => void {
+    const controller = new AbortController();
+    const on = listeners(controller.signal);
+    buildTopBar(requireElement(".topbar"), TOP_BAR);
+    buildPanel(requireElement("#setup-body"), WORLD_CONTROLS);
+    const helpDialog = requireElement<HTMLDialogElement>("#help-dialog"),
+        showHelpPage = buildHelpPages(requireElement("#help-body"), HELP_PAGES);
+
+    /** Open Help on page `index`. */
+    const openHelp = (index: number) => {
+        showHelpPage(index);
+        if (!helpDialog.open) helpDialog.showModal();
+    };
+    for (const button of document.querySelectorAll<HTMLButtonElement>("#setup-body .group-help"))
+        on.click(button, () => openHelp(HELP_INTRO.length + Number(button.dataset.help)));
+    on.click("#help", () => openHelp(0));
+
+    // Transport.
+    on.click("#run", () => session.toggleRun());
+    on.click("#step", () => session.oneStep());
+    on.click("#reset", () => session.reset());
+    on.click("#randomise", () => session.reseed());
+    on.click("#restart", () => session.restart());
+    const speedLabel = requireElement("#speed-label");
+    const speed = on.value<HTMLInputElement>(
+        "#speed",
+        (value) => {
+            speedLabel.textContent = speedText(Number(value));
+            session.setSpeed(Number(value));
         },
-        { signal }
+        "input"
     );
-    requireElement<HTMLInputElement>("#dof").addEventListener(
-        "change",
-        (event) => actions.setDepthOfField((event.currentTarget as HTMLInputElement).checked),
-        { signal }
+    Object.assign(speed, { min: SPEED.min, max: SPEED.max, step: SPEED.step, value: SPEED.initial });
+    speedLabel.textContent = speedText(SPEED.initial);
+
+    // Initial conditions.
+    on.value("#simulation-mode", (v) => isChoice(SIMULATION_MODES, v) && session.setSimulationMode(v));
+    on.value("#seed-kind", (v) => isChoice(SEED_KINDS, v) && session.setSeedKind(v));
+    on.checked("#mirror-seed", (enabled) => session.setMirror(enabled));
+    const sizeLabel = requireElement("#size-label");
+    on.value("#size", (v) => (sizeLabel.textContent = sizeText(Number(v))), "input");
+    on.value("#size", (v) => actions.setSize(Number(v)));
+
+    // Automaton rules.
+    const rule = on.value("#rule", (name) => findPreset(name) && actions.setPreset(name));
+    const birth = requireElement<HTMLInputElement>("#birth"),
+        survive = requireElement<HTMLInputElement>("#survive"),
+        states = requireElement<HTMLInputElement>("#states");
+    for (const input of [birth, survive, states])
+        on.value(input, () => {
+            session.setCustomRule(birth.value, survive.value, states.value);
+            rule.value = CUSTOM_RULE;
+        });
+    on.click("#save-preset", () => actions.savePreset(requireElement<HTMLInputElement>("#preset-name").value));
+    on.click("#delete-preset", () => actions.deletePreset());
+    on.value("#rule-combine", (v) => isChoice(COMBINES, v) && session.setCombine(v));
+    const stack = on.value<HTMLSelectElement>("#rule-stack", () =>
+        session.setExtraRules(Array.from(stack.selectedOptions, (option) => option.value))
     );
-    requireElement<HTMLInputElement>("#outlines").addEventListener(
-        "change",
-        (event) => actions.setOutlines((event.currentTarget as HTMLInputElement).checked),
-        { signal }
-    );
-    const fullscreen = requireElement<HTMLButtonElement>("#fullscreen");
-    // No element full screen (iPhone Safari): no button that can't work.
-    fullscreen.hidden = !canFullscreen();
-    fullscreen.addEventListener("click", toggleFullscreen, { signal });
-    requireElement<HTMLButtonElement>("#help").addEventListener(
-        "click",
-        () => requireElement<HTMLDialogElement>("#help-dialog").showModal(),
-        { signal }
-    );
-    const setup = requireElement<HTMLElement>("#setup"),
-        setupToggle = requireElement<HTMLButtonElement>("#setup-toggle");
-    setupToggle.addEventListener(
-        "click",
-        () => {
-            const collapsed = setup.classList.toggle("collapsed");
-            const label = `${collapsed ? "Expand" : "Collapse"} the experiment setup`;
-            setupToggle.setAttribute("aria-expanded", String(!collapsed));
-            setupToggle.setAttribute("aria-label", label);
-            setupToggle.title = label;
+    // A click toggles one rule set without Ctrl / Cmd, so clicking a selected one deselects it.
+    stack.addEventListener(
+        "mousedown",
+        (event) => {
+            if (!(event.target instanceof HTMLOptionElement)) return;
+            event.preventDefault();
+            event.target.selected = !event.target.selected;
+            stack.focus();
+            stack.dispatchEvent(new Event("change"));
         },
-        { signal }
+        { signal: controller.signal }
     );
+
+    // Space & boundaries.
+    on.value("#neighbourhood", (v) => isChoice(NEIGHBOURHOODS, v) && session.setNeighbourhood(v));
+    const mask = on.value("#neighbour-mask", (name) => session.setMaskName(name));
+    on.value("#custom-mask", (raw) => {
+        const offsets = parseMask(raw);
+        session.setCustomMask(offsets);
+        mask.value = "custom";
+        if (!offsets.length)
+            showMessageDialog("Invalid neighbourhood mask", "Enter at least one valid offset, such as 1,0,0; -1,0,0.");
+    });
+    on.value("#boundary", (v) => isChoice(BOUNDARIES, v) && session.setBoundary(v));
+
+    // Programmable ecology.
+    const program = requireElement<HTMLTextAreaElement>("#rule-program"),
+        programStatus = requireElement("#program-status");
+    on.click("#load-example", () => (program.value = EXAMPLE_PROGRAM));
+    on.click("#apply-program", () => {
+        try {
+            programStatus.textContent = actions.applyProgram(program.value);
+        } catch (error) {
+            programStatus.textContent = error instanceof Error ? error.message : "Could not compile program.";
+        }
+    });
+
+    // Voxel appearance.
+    on.value("#palette", (name) => actions.restyle((renderer) => renderer.setPalette(name)));
+    on.value("#color-mode", (v) => isChoice(COLOR_MODES, v) && actions.restyle((renderer) => renderer.setColorMode(v)));
+    on.checked("#outlines", (enabled) => actions.restyle((renderer) => renderer.setOutlines(enabled)));
+    const sliceLabel = requireElement("#slice-label");
+    on.value(
+        "#slice",
+        (v) => {
+            sliceLabel.textContent = sliceText(Number(v));
+            actions.restyle((renderer) => renderer.setSlice(Number(v) / SLICE.max));
+        },
+        "input"
+    );
+    on.checked("#dof", (enabled) => actions.restyle((renderer) => renderer.setDepthOfField(enabled)));
+    on.value("#compute-mode", (v) => isChoice(COMPUTE_MODES, v) && session.setComputeMode(v));
+
+    // Panel, view and page.
+    bindFolding(controller.signal);
+    const setup = requireElement("#setup");
+    const setupToggle = on.click<HTMLButtonElement>("#setup-toggle", () => {
+        const collapsed = setup.classList.toggle("collapsed");
+        const label = `${collapsed ? "Expand" : "Collapse"} the experiment setup`;
+        setupToggle.setAttribute("aria-expanded", String(!collapsed));
+        setupToggle.setAttribute("aria-label", label);
+        setupToggle.title = label;
+    });
     for (const button of document.querySelectorAll<HTMLButtonElement>(".pan-pad button")) {
-        const direction = button.dataset.pan;
-        if (!isPanDirection(direction)) throw new Error(`Unknown pan direction: ${direction}`);
-        button.addEventListener("click", () => actions.panView(direction), { signal });
+        const direction = PAN_DIRECTIONS.find((d) => d === button.dataset.pan);
+        if (!direction) throw new Error(`Unknown pan direction: ${button.dataset.pan}`);
+        on.click(button, () => actions.restyle((renderer) => renderer.panStep(direction)));
     }
-    window.addEventListener("keydown", (event) => actions.onKeydown(event), { signal });
+    // No element full screen (iPhone Safari): no button that can't work.
+    on.click("#fullscreen", toggleFullscreen).hidden = !canFullscreen();
+    window.addEventListener("keydown", (event) => actions.onKeydown(event), { signal: controller.signal });
     return () => controller.abort();
 }
 
+/** The status readout: stable or oscillating first, then running, the model, or decaying. */
+function statusText(state: Readonly<SimulationState>, decaying: number) {
+    if (state.stability === "stable") return "Stable";
+    if (state.stability === "period-2") return state.running ? "Oscillating · 2" : "Paused · period 2";
+    if (state.running) return "Running";
+    if (state.simulationMode === "spatial") return "Spatial matter";
+    return decaying ? "Decaying" : "Paused";
+}
+
+/** The rule readout: the spatial program, or Bb/Ss(/states) and the rule's name. */
+function ruleText(state: Readonly<SimulationState>) {
+    if (state.simulationMode === "spatial") return state.program?.name ?? "Spatial matter";
+    const { birth, survive, states, name } = state.rule;
+    return `B${birth.join(",")}/S${survive.join(",")}${states > 2 ? `/${states}` : ""} · ${name}`;
+}
+
 export class SimulationView {
-    /** Create the DOM presenter around the shared automata renderer. */
+    /** The panel and top-bar elements the view writes, looked up once. */
+    private readonly el = {
+        alive: requireElement("#alive"),
+        voxelCounts: requireElement("#voxel-counts"),
+        generation: requireElement("#generation"),
+        status: requireElement("#status"),
+        run: requireElement("#run"),
+        change: requireElement("#change"),
+        stepTime: requireElement("#step-time"),
+        ruleSummary: requireElement("#rule-summary"),
+        computeStatus: requireElement("#compute-status"),
+        rule: requireElement<HTMLSelectElement>("#rule"),
+        ruleStack: requireElement<HTMLSelectElement>("#rule-stack"),
+        deletePreset: requireElement<HTMLButtonElement>("#delete-preset"),
+        birth: requireElement<HTMLInputElement>("#birth"),
+        survive: requireElement<HTMLInputElement>("#survive"),
+        states: requireElement<HTMLInputElement>("#states"),
+        size: requireElement<HTMLInputElement>("#size"),
+        sizeLabel: requireElement("#size-label"),
+        palette: requireElement<HTMLSelectElement>("#palette"),
+        program: requireElement<HTMLTextAreaElement>("#rule-program"),
+        programStatus: requireElement("#program-status"),
+        simulationMode: requireElement<HTMLSelectElement>("#simulation-mode"),
+        neighbourMask: requireElement<HTMLSelectElement>("#neighbour-mask"),
+        customMask: requireElement<HTMLTextAreaElement>("#custom-mask"),
+        combine: requireElement<HTMLSelectElement>("#rule-combine"),
+        neighbourhood: requireElement<HTMLSelectElement>("#neighbourhood"),
+        boundary: requireElement<HTMLSelectElement>("#boundary"),
+        seedKind: requireElement<HTMLSelectElement>("#seed-kind"),
+        mirror: requireElement<HTMLInputElement>("#mirror-seed"),
+        brush: requireElement<HTMLSelectElement>("#brush"),
+    };
+
+    /** Create the DOM presenter around the shared automata renderer (after bindControls built the panel). */
     constructor(private readonly renderer: AutomataRenderer) {}
 
     /** Project current simulation statistics and cells into the visible interface. */
     update(state: Readonly<SimulationState>) {
-        const stats = population(state.cells, state.simulationMode === "spatial");
-        const macroCount = this.renderer.update(
-            state.cells,
-            state.size,
-            state.simulationMode === "spatial",
-            state.generation
-        );
-        const individualMicroCount = stats.occupied - macroCount * MACRO_CELLS;
-        requireElement<HTMLElement>("#alive").textContent = stats.occupied.toLocaleString();
-        requireElement<HTMLElement>("#voxel-counts").textContent =
-            `Full lattice: ${macroCount.toLocaleString()} macro voxels ` +
-            `(${(macroCount * MACRO_CELLS).toLocaleString()} microvoxels) · ` +
-            `${individualMicroCount.toLocaleString()} individual microvoxels.`;
-        requireElement<HTMLElement>("#generation").textContent = String(state.generation);
-        requireElement<HTMLElement>("#status").textContent = state.running
-            ? "Running"
-            : state.simulationMode === "spatial"
-              ? "Spatial matter"
-              : stats.decaying
-                ? "Decaying"
-                : "Paused";
-        requireElement<HTMLButtonElement>("#run").textContent = state.running ? "Ⅱ Pause" : "▶ Run";
-        const last = state.lastStep;
-        requireElement<HTMLElement>("#change").textContent = last
-            ? `+${last.born.toLocaleString()} / −${last.died.toLocaleString()}`
-            : "—";
-        requireElement<HTMLElement>("#step-time").textContent = last ? `${last.ms.toFixed(1)} ms` : "—";
-        const rule = state.rule;
-        requireElement<HTMLElement>("#rule-summary").textContent =
-            state.simulationMode === "spatial"
-                ? (state.program?.name ?? "Spatial matter")
-                : `B${rule.birth.join(",")}/S${rule.survive.join(",")}${rule.states > 2 ? `/${rule.states}` : ""} · ${rule.name}`;
+        const spatial = state.simulationMode === "spatial";
+        const stats = population(state.cells, spatial);
+        const macroCount = this.renderer.update(state.cells, state.size, spatial, state.generation);
+        const macroMicro = macroCount * MACRO_CELLS;
+        const el = this.el,
+            last = state.lastStep;
+        el.alive.textContent = stats.occupied.toLocaleString();
+        el.voxelCounts.textContent =
+            `Full lattice: ${macroCount.toLocaleString()} macro voxels (${macroMicro.toLocaleString()} microvoxels) · ` +
+            `${(stats.occupied - macroMicro).toLocaleString()} individual microvoxels.`;
+        el.generation.textContent = String(state.generation);
+        el.status.textContent = statusText(state, stats.decaying);
+        el.run.textContent = state.running ? "Ⅱ Pause" : "▶ Run";
+        el.change.textContent = last ? `+${last.born.toLocaleString()} / −${last.died.toLocaleString()}` : "—";
+        el.stepTime.textContent = last ? `${last.ms.toFixed(1)} ms` : "—";
+        el.ruleSummary.textContent = ruleText(state);
     }
 
     /** Display the active computation backend and mode. */
     setComputeStatus(status: string) {
-        requireElement<HTMLElement>("#compute-status").textContent = status;
+        this.el.computeStatus.textContent = status;
     }
 
     /** Synchronize the rule selector and its editable count fields; only user presets can be deleted. */
     setRule(rule: Rule) {
-        const selector = requireElement<HTMLSelectElement>("#rule");
-        const preset = PRESETS.find((candidate) => candidate.name === rule.name);
-        selector.value = preset ? rule.name : CUSTOM_RULE;
-        requireElement<HTMLButtonElement>("#delete-preset").disabled = !preset?.user;
-        requireElement<HTMLInputElement>("#birth").value = rule.birth.join(",");
-        requireElement<HTMLInputElement>("#survive").value = rule.survive.join(",");
-        requireElement<HTMLInputElement>("#states").value = String(rule.states);
+        const preset = findPreset(rule.name);
+        this.el.rule.value = preset ? rule.name : CUSTOM_RULE;
+        this.el.deletePreset.disabled = !preset?.user;
+        this.el.birth.value = rule.birth.join(",");
+        this.el.survive.value = rule.survive.join(",");
+        this.el.states.value = String(rule.states);
     }
 
     /** Update the micro-lattice input and its visual macro-scale label. */
     setSize(size: number) {
-        requireElement<HTMLInputElement>("#size").value = String(size);
-        requireElement<HTMLElement>("#size-label").textContent = sizeText(size);
+        this.el.size.value = String(size);
+        this.el.sizeLabel.textContent = sizeText(size);
     }
 
     /** List a user preset in the rule and rule-stack selectors (before Custom), once. */
     addPresetOption(name: string) {
-        for (const select of [
-            requireElement<HTMLSelectElement>("#rule"),
-            requireElement<HTMLSelectElement>("#rule-stack"),
-        ]) {
+        for (const select of [this.el.rule, this.el.ruleStack]) {
             if (Array.from(select.options).some((option) => option.value === name)) continue;
             const option = document.createElement("option");
             option.value = name;
@@ -382,63 +330,58 @@ export class SimulationView {
 
     /** Remove a deleted user preset from the rule and rule-stack selectors. */
     removePresetOption(name: string) {
-        for (const select of [
-            requireElement<HTMLSelectElement>("#rule"),
-            requireElement<HTMLSelectElement>("#rule-stack"),
-        ])
+        for (const select of [this.el.rule, this.el.ruleStack])
             Array.from(select.options)
                 .find((option) => option.value === name)
                 ?.remove();
     }
 
-    /** Populate the palette selector with renderer-provided names. */
+    /** Populate the palette selector with renderer-provided names, sorted, keeping the first selected. */
     populatePalettes(names: string[]) {
-        const select = requireElement<HTMLSelectElement>("#palette");
-        for (const name of names) {
+        for (const { value, label } of sortChoices(names.map((name) => ({ value: name, label: name })))) {
             const option = document.createElement("option");
-            option.value = name;
-            option.textContent = name;
-            select.append(option);
+            option.value = String(value);
+            option.textContent = label;
+            this.el.palette.append(option);
         }
+        if (names.length) this.el.palette.value = names[0];
     }
 
     /** Restore seed-related controls from the loaded simulation state. */
     applySeed(data: SeedData, state: Readonly<SimulationState>) {
         this.syncSettings(state);
-        if (data.programSource) requireElement<HTMLTextAreaElement>("#rule-program").value = data.programSource;
+        if (data.programSource) this.el.program.value = data.programSource;
     }
 
     /** Show the session's size, rule, mode, masks, neighbourhood, boundary and seed pattern in the panel. */
     syncSettings(state: Readonly<SimulationState>) {
+        const el = this.el;
         this.setSize(state.size);
         this.setRule(state.rule);
-        requireElement<HTMLSelectElement>("#simulation-mode").value = state.simulationMode;
-        requireElement<HTMLSelectElement>("#neighbour-mask").value = state.maskName;
-        requireElement<HTMLTextAreaElement>("#custom-mask").value = state.customMask
-            .map((offset) => offset.join(","))
-            .join("; ");
-        requireElement<HTMLSelectElement>("#rule-combine").value = state.combine;
-        const stack = requireElement<HTMLSelectElement>("#rule-stack");
-        Array.from(stack.options).forEach(
-            (option) => (option.selected = state.extraRules.some((rule) => rule.name === option.value))
-        );
-        requireElement<HTMLSelectElement>("#neighbourhood").value = state.neighbourhood;
-        requireElement<HTMLSelectElement>("#boundary").value = state.boundary;
-        requireElement<HTMLSelectElement>("#seed-kind").value = state.seedKind;
+        el.simulationMode.value = state.simulationMode;
+        el.neighbourMask.value = state.maskName;
+        el.customMask.value = state.customMask.map((offset) => offset.join(",")).join("; ");
+        el.combine.value = state.combine;
+        for (const option of el.ruleStack.options)
+            option.selected = state.extraRules.some((rule) => rule.name === option.value);
+        el.neighbourhood.value = state.neighbourhood;
+        el.boundary.value = state.boundary;
+        el.seedKind.value = state.seedKind;
+        el.mirror.checked = state.mirror;
     }
 
     /** Return the current brush state selected in the interface. */
     getBrush() {
-        return Number(requireElement<HTMLSelectElement>("#brush").value);
+        return Number(this.el.brush.value);
     }
 
     /** Display parser or compiler feedback for the spatial rule editor. */
     setProgramStatus(status: string) {
-        requireElement<HTMLElement>("#program-status").textContent = status;
+        this.el.programStatus.textContent = status;
     }
 
     /** Synchronize the simulation-mode selector. */
-    setSimulationMode(mode: "life" | "spatial") {
-        requireElement<HTMLSelectElement>("#simulation-mode").value = mode;
+    setSimulationMode(mode: SimulationMode) {
+        this.el.simulationMode.value = mode;
     }
 }

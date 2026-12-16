@@ -79,8 +79,17 @@ export const PRESETS: Rule[] = [
         states: 2,
         description: "Branching, irregular growth with organic cavities.",
     },
+    // Softology-style 3D rules, as listed by williamyang98/3D-Cellular-Automata (survival/birth/states).
     {
-        name: "445",
+        name: "Blob",
+        seed: { density: 0.3, radius: 5 },
+        birth: counts("5-7,12-13,15"),
+        survive: counts("9-26"),
+        states: 5,
+        description: "Amoeba with a short decay tail: pulsing, rounded blobs.",
+    },
+    {
+        name: "Classic",
         birth: [4],
         survive: [4, 5],
         states: 2,
@@ -94,11 +103,37 @@ export const PRESETS: Rule[] = [
         description: "Soft, billowing structures and porous volumes.",
     },
     {
+        name: "Condense",
+        seed: { density: 0.5, radius: 1, relative: true },
+        birth: counts("13-14,17-19"),
+        survive: counts("13-26"),
+        states: 2,
+        description: "A dense random fill condenses into smooth, billowing masses.",
+    },
+    {
         name: "Crystal",
         birth: [4, 5, 6],
         survive: [5, 6],
         states: 2,
         description: "Dense faceted growth with crystalline edges.",
+    },
+    {
+        name: "Snowflake",
+        seed: { density: 1, radius: 1 },
+        birth: counts("1,3"),
+        survive: counts("0-6"),
+        states: 2,
+        neighbourhood: "von-neumann",
+        description: "Face-neighbour crystal that grows from a single cell.",
+    },
+    {
+        name: "Strata",
+        seed: { density: 1, radius: 1 },
+        birth: counts("1-3"),
+        survive: counts("1-3"),
+        states: 5,
+        neighbourhood: "von-neumann",
+        description: "Layered face-neighbour crystal with decaying shells.",
     },
     {
         name: "Pyroclastic",
@@ -108,20 +143,11 @@ export const PRESETS: Rule[] = [
         description: "Expanding masses with a multi-generation refractory glow.",
     },
     {
-        name: "B5/S45",
+        name: "Pulsar",
         birth: [5],
         survive: [4, 5],
         states: 2,
-        description: "The compact Bays-style rule used by the original project.",
-    },
-    // Softology-style 3D rules, as listed by williamyang98/3D-Cellular-Automata (survival/birth/states).
-    {
-        name: "Amoeba 2",
-        seed: { density: 0.3, radius: 5 },
-        birth: counts("5-7,12-13,15"),
-        survive: counts("9-26"),
-        states: 5,
-        description: "Amoeba with a short decay tail: pulsing, rounded blobs.",
+        description: "The compact Bays-style B5/S45 rule; the splash emblem's oscillator.",
     },
     {
         name: "Builder",
@@ -130,24 +156,6 @@ export const PRESETS: Rule[] = [
         survive: counts("6,9"),
         states: 10,
         description: "Grows scaffold-like lattices with long decay trails.",
-    },
-    {
-        name: "Crystal Growth 1",
-        seed: { density: 1, radius: 1 },
-        birth: counts("1,3"),
-        survive: counts("0-6"),
-        states: 2,
-        neighbourhood: "von-neumann",
-        description: "Face-neighbour crystal that grows from a single cell.",
-    },
-    {
-        name: "Crystal Growth 2",
-        seed: { density: 1, radius: 1 },
-        birth: counts("1-3"),
-        survive: counts("1-3"),
-        states: 5,
-        neighbourhood: "von-neumann",
-        description: "Layered face-neighbour crystal with decaying shells.",
     },
     {
         name: "Slow Decay",
@@ -174,14 +182,43 @@ export const PRESETS: Rule[] = [
         description: "Expanding cube with rippling decay shells.",
     },
     {
-        name: "678 678",
+        name: "Lichen",
         seed: { density: 0.3, radius: 5 },
         birth: counts("6-8"),
         survive: counts("6-8"),
         states: 3,
-        description: "Symmetric birth and survival: slow, coral-like growth.",
+        description: "B678/S678: symmetric birth and survival, slow, crusty growth.",
+    },
+    {
+        name: "Coral",
+        seed: { density: 0.3, radius: 6 },
+        birth: counts("6-7,9,12"),
+        survive: counts("5-8"),
+        states: 4,
+        description: "Slow branching growth into reef-like structures.",
+    },
+    {
+        name: "Pulse Waves",
+        seed: { density: 0.3, radius: 1 },
+        birth: counts("1-3"),
+        survive: counts("3"),
+        states: 10,
+        description: "A small core sends shells of decaying cells rippling outward.",
+    },
+    {
+        name: "Architecture",
+        seed: { density: 0.35, radius: 4 },
+        birth: counts("3"),
+        survive: counts("4-6"),
+        states: 2,
+        description: "Builds blocky walls and chambers.",
     },
 ];
+
+/** The preset of that name (built-in or saved by the user), or undefined. */
+export function findPreset(name: string | null | undefined): Rule | undefined {
+    return PRESETS.find((preset) => preset.name === name);
+}
 
 /** Add a user preset, replacing a user preset of the same name; built-in names are refused. */
 export function addPreset(rule: Rule): boolean {
@@ -203,6 +240,26 @@ export type NeighbourOffset = [number, number, number];
 
 /** Lattice edges: cells beyond them are dead, or the lattice wraps around (a torus). */
 export type Boundary = "dead" | "wrap";
+
+/** How several rule sets combine: a cell lives when any rule accepts it, or only when all do. */
+export type Combine = "union" | "intersection";
+
+/** Most rule sets that run at once: the main rule plus the additional ones. */
+export const MAX_RULE_SETS = 4;
+
+/** The neighbourhoods, boundaries and combinations with their menu labels (the first is the default). */
+export const NEIGHBOURHOODS: readonly { value: Neighbourhood; label: string }[] = [
+    { value: "moore", label: `Moore · ${MAX_NEIGHBOURS} neighbours` },
+    { value: "von-neumann", label: "Von Neumann · 6 neighbours" },
+];
+export const BOUNDARIES: readonly { value: Boundary; label: string }[] = [
+    { value: "dead", label: "Dead outside · finite" },
+    { value: "wrap", label: "Wrap around · toroidal" },
+];
+export const COMBINES: readonly { value: Combine; label: string }[] = [
+    { value: "union", label: "Union · any rule matches" },
+    { value: "intersection", label: "Intersection · all rules match" },
+];
 
 /** The name of a rule typed in by hand (or shared by its counts) rather than a preset. */
 export const CUSTOM_RULE = "Custom";
@@ -233,7 +290,7 @@ export interface EngineConfig {
     neighbourhood: Neighbourhood;
     boundary: Boundary;
     ruleSets?: Rule[];
-    combine?: "union" | "intersection";
+    combine?: Combine;
     neighbourMask?: NeighbourOffset[];
 }
 export const NEIGHBOUR_MASKS: Record<string, NeighbourOffset[]> = {

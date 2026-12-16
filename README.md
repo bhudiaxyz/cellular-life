@@ -10,7 +10,9 @@ life and matter emerge over time.
 - Every cell is a micro voxel and evolves on its own; a complete 3×3×3 block of one state is drawn
   as a single macro voxel, its 27 micro voxels showing as tiles.
 - Choose the Macro clusters seed to see full macro cores with scattered microvoxel attachments.
-- Pick from 14 rule presets or type your own, and save favourites in your browser.
+- Pick from 18 rule presets or type your own, and save favourites in your browser.
+- Mirror any seed to grow symmetric, crystal-like structures; a run pauses itself once the lattice
+  stops changing, and the status shows when it settles into a two-step oscillation.
 - Colour by palette, density, age, neighbours, distance or layers; every palette colour comes in
   several shades so large masses never look flat. Add cell outlines or slice into the lattice.
 - Paint cells directly, orbit and zoom the 3D view, or start from a generated seed.
@@ -35,7 +37,9 @@ npm run build      # production build in dist/
 - Right-drag, Shift + drag or two fingers move the view; the on-screen pad steps it, and ● recentres.
 - Space toggles Run/Pause; `.` or Right Arrow advances one generation.
 - `R` creates a new seed; Escape pauses the simulation; `W` / `S` fly into and out of the lattice.
-- The **?** button in the top bar opens a guide to every setting.
+- In **Additional rule sets**, click a rule set to add it and click it again to remove it.
+- The **?** button in the top bar opens a guide to every setting; each panel section's **?** opens
+  its own page, and **Search** finds any topic.
 
 ## License
 

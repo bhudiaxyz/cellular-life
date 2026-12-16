@@ -147,20 +147,21 @@ body {
     filter: drop-shadow(0 12px 18px var(--theme-shadow));
 }
 
+/* The title is coloured like the top-bar brand: "Cellular" in the text colour, "Life" in the accent. */
 .ls-title {
-    color: color-mix(in srgb, var(--theme-text) 76%, var(--theme-accent));
+    color: var(--theme-text);
     text-shadow:
         0 3px 0 color-mix(in srgb, var(--theme-page) 55%, var(--theme-accent)),
         0 0 30px color-mix(in srgb, var(--theme-accent) 50%, transparent);
 }
 
-.ls-title span,
 .ls-load {
     color: var(--theme-info);
 }
 
 .ls-title span {
-    text-shadow: 0 0 20px color-mix(in srgb, var(--theme-info) 50%, transparent);
+    color: var(--theme-accent);
+    text-shadow: 0 0 20px color-mix(in srgb, var(--theme-accent) 50%, transparent);
 }
 
 .ls-sub,

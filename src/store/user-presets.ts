@@ -30,7 +30,7 @@ import {
 const KEY = "cellular-life.user-presets";
 
 /** Longest preset name, and most presets kept. */
-const NAME_MAX = 32,
+export const NAME_MAX = 32,
     PRESET_MAX = 40;
 
 /** Neighbour counts as a sorted, unique list in 0..MAX_NEIGHBOURS, or null when not a list of them. */

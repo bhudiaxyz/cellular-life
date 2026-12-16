@@ -15,7 +15,7 @@
  *
  * See also: ../state/simulation-session.ts, ../features/setup-panel.ts, ../features/splash.ts.
  */
-import { AutomataRenderer, type ColorMode } from "../render/renderer";
+import { AutomataRenderer } from "../render/renderer";
 import { WebGPUAutomata } from "../compute/gpu";
 import { detectTier, TIER_SETTINGS } from "../render/tier";
 import { drawEmblem, BootScreen } from "../features/splash";
@@ -26,8 +26,7 @@ import { bindSeedFiles, type SeedFileActions } from "../store/seed-files";
 import { decodeRuleLink, type RuleLink } from "../store/rule-link";
 import { deleteUserPreset, loadUserPresets, saveUserPreset } from "../store/user-presets";
 import { showMessageDialog } from "../components/message-dialog";
-import type { Boundary, Neighbourhood, NeighbourOffset } from "../sim/rules";
-import type { SeedData, SeedKind } from "../sim/seeds";
+import type { SeedData } from "../sim/seeds";
 
 /** Idle: ms the loop keeps drawing after the last input or generation, before it stops. */
 const SETTLE_MS = 1500;
@@ -59,7 +58,7 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
     /** Wire startup controls and register cleanup for the browser page lifecycle. */
     constructor() {
         drawEmblem(requireElement<HTMLElement>(".ls-emblem"));
-        this.cleanups.push(bindControls(this), bindSeedFiles(this), this.bindIdle());
+        this.cleanups.push(bindControls(this, this.session), bindSeedFiles(this), this.bindIdle());
         window.addEventListener("pagehide", this.dispose, { once: true });
     }
 
@@ -115,38 +114,6 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
         }
     }
 
-    /** Toggle automatic simulation stepping. */
-    toggleRun() {
-        this.session.toggleRun();
-    }
-
-    /** Advance the simulation by one generation. */
-    oneStep() {
-        this.session.oneStep();
-    }
-
-    /** Clear the current lattice. */
-    reset() {
-        this.session.reset();
-    }
-
-    /** Move the view one step in a direction, or centre it on the lattice. */
-    panView(direction: "left" | "right" | "up" | "down" | "centre") {
-        const renderer = this.getRenderer();
-        if (direction === "centre") renderer.recentre();
-        else renderer.panStep(direction);
-    }
-
-    /** Restart the simulation from the current seed at generation 0. */
-    restart() {
-        this.session.restart();
-    }
-
-    /** Generate a fresh seed using the selected seed type. */
-    reseed() {
-        this.session.reseed();
-    }
-
     /** Select a named rule preset (its neighbourhood, and seed if it has one) and refresh the panel. */
     setPreset(name: string) {
         if (this.session.setPreset(name)) this.view?.syncSettings(this.session.snapshot);
@@ -172,65 +139,10 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
         this.view?.setRule(this.session.snapshot.rule);
     }
 
-    /** Apply custom birth, survival, and state-count settings. */
-    setCustomRule(birth: string, survive: string, states: string) {
-        this.session.setCustomRule(birth, survive, states);
-    }
-
-    /** Select classic Life or spatial-state simulation. */
-    setSimulationMode(mode: "life" | "spatial") {
-        this.session.setSimulationMode(mode);
-    }
-
-    /** Set the neighborhood used to count adjacent cells. */
-    setNeighbourhood(neighbourhood: Neighbourhood) {
-        this.session.setNeighbourhood(neighbourhood);
-    }
-
-    /** Set whether lattice edges are dead or wrap around. */
-    setBoundary(boundary: Boundary) {
-        this.session.setBoundary(boundary);
-    }
-
-    /** Choose how multiple active rules are combined. */
-    setCombine(combine: "union" | "intersection") {
-        this.session.setCombine(combine);
-    }
-
-    /** Select additional rules for combined-rule simulation. */
-    setExtraRules(names: string[]) {
-        this.session.setExtraRules(names);
-    }
-
-    /** Select a named neighborhood mask. */
-    setMaskName(name: string) {
-        this.session.setMaskName(name);
-    }
-
-    /** Apply a custom neighborhood mask. */
-    setCustomMask(mask: NeighbourOffset[]) {
-        this.session.setCustomMask(mask);
-    }
-
-    /** Select automatic GPU use or force CPU computation. */
-    setComputeMode(mode: "auto" | "cpu") {
-        this.session.setComputeMode(mode);
-    }
-
     /** Resize the lattice and update its displayed size. */
     setSize(size: number) {
         this.session.setSize(size);
         this.view?.setSize(size);
-    }
-
-    /** Set the interval between automatic generations. */
-    setSpeed(interval: number) {
-        this.session.setSpeed(interval);
-    }
-
-    /** Select the seed shape used by reseed actions. */
-    setSeedKind(kind: SeedKind) {
-        this.session.setSeedKind(kind);
     }
 
     /** Compile and apply a programmable spatial rule. */
@@ -240,33 +152,9 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
         return status;
     }
 
-    /** Apply a named renderer palette. */
-    setPalette(name: string) {
-        this.getRenderer().setPalette(name);
-        this.wake();
-    }
-
-    /** Colour Life cells by palette, neighbour density or survival age. */
-    setColorMode(mode: ColorMode) {
-        this.getRenderer().setColorMode(mode);
-        this.wake();
-    }
-
-    /** Show only the given share of the lattice's layers along x (1 = all). */
-    setSlice(fraction: number) {
-        this.getRenderer().setSlice(fraction);
-        this.wake();
-    }
-
-    /** Enable or disable the close-up depth-of-field blur. */
-    setDepthOfField(on: boolean) {
-        this.getRenderer().setDepthOfField(on);
-        this.wake();
-    }
-
-    /** Draw cell outlines, or not. */
-    setOutlines(on: boolean) {
-        this.getRenderer().setOutlines(on);
+    /** Change how the renderer draws or frames the view, then redraw. */
+    restyle(change: (renderer: AutomataRenderer) => void) {
+        change(this.getRenderer());
         this.wake();
     }
 
@@ -283,10 +171,8 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
         if (event.key === "." || event.key === "ArrowRight") this.session.oneStep();
         if (event.key === "r") this.session.reseed();
         if (event.key === "Escape") this.session.pause();
-        if (event.key === "w" || event.key === "s") {
-            this.getRenderer().fly(event.key === "w" ? 1 : -1);
-            this.wake();
-        }
+        if (event.key === "w" || event.key === "s")
+            this.restyle((renderer) => renderer.fly(event.key === "w" ? 1 : -1));
     }
 
     /** Export the current seed and simulation configuration. */

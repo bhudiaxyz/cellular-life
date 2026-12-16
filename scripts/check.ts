@@ -16,8 +16,8 @@
 import { ChunkedVoxelWorld, tickChunkedWorld } from "../src/sim/world.ts";
 import { step, index3, generationChange } from "../src/sim/life.ts";
 import { stepSpatial } from "../src/sim/spatial.ts";
-import { makeSeed, importSeed, DEFAULT_DENSITY } from "../src/sim/seeds.ts";
-import { DEFAULT_LATTICE, MACRO_CELLS, MAX_LATTICE, MICRO_PER_MACRO } from "../src/sim/lattice.ts";
+import { makeSeed, importSeed, mirrorSeed, DEFAULT_DENSITY, SIMULATION_MODES } from "../src/sim/seeds.ts";
+import { classifyStep, DEFAULT_LATTICE, MACRO_CELLS, MAX_LATTICE, MICRO_PER_MACRO } from "../src/sim/lattice.ts";
 import { stepProgram } from "../src/sim/advanced-spatial.ts";
 import { parseRuleProgram, EXAMPLE_PROGRAM, toLifeRule } from "../src/sim/rule-language.ts";
 import { MATERIAL_ID } from "../src/sim/reactions.ts";
@@ -29,6 +29,8 @@ import { decodeRuleLink, encodeRuleLink } from "../src/store/rule-link.ts";
 import { parseUserPresets } from "../src/store/user-presets.ts";
 import { findMacroVoxelGroups } from "../src/render/voxel.ts";
 import { getPalette, SHADES } from "../src/render/palettes.ts";
+import { isChoice, sortChoices } from "../src/components/control-panel.ts";
+import { plainText, searchHelp } from "../src/components/help-pages.ts";
 
 let failed = 0;
 
@@ -278,10 +280,12 @@ ok(
 // Presets from the Softology 3D list: von Neumann crystals, and presets that bring their own seed.
 {
     const find = (name: string) => PRESETS.find((preset) => preset.name === name);
-    const crystal = find("Crystal Growth 1"),
+    const crystal = find("Snowflake"),
         builder = find("Builder");
     ok(
-        PRESETS.length === 14 &&
+        PRESETS.length === 18 &&
+            new Set(PRESETS.map((preset) => preset.name)).size === PRESETS.length &&
+            find("Condense")?.birth.join() === "13,14,17,18,19" &&
             crystal?.neighbourhood === "von-neumann" &&
             crystal.birth.join() === "1,3" &&
             crystal.survive.join() === "0,1,2,3,4,5,6" &&
@@ -294,7 +298,7 @@ ok(
     ok(live === 8 && box[index3(5, 5, 5, 12)] === 1 && box[0] === 0, "seed: a full box of half-edge 1 is centred");
     const session = new SimulationSession();
     session.setSize(16);
-    session.setPreset("Crystal Growth 2");
+    session.setPreset("Strata");
     const state = session.snapshot;
     ok(
         state.neighbourhood === "von-neumann" && state.seedKind === "box" && state.rule.states === 5,
@@ -303,6 +307,78 @@ ok(
     session.setPreset("Amoeba");
     ok(session.snapshot.neighbourhood === "moore", "session: presets without one return to Moore");
     session.dispose();
+}
+
+// A mirrored seed is symmetric across all three axes.
+{
+    const n = 12,
+        mirrored = mirrorSeed(makeSeed(n, "random", 0.3, 5), n);
+    let symmetric = true;
+    for (let z = 0; z < n; z++)
+        for (let y = 0; y < n; y++)
+            for (let x = 0; x < n; x++) {
+                const v = mirrored[index3(x, y, z, n)];
+                if (v !== mirrored[index3(n - 1 - x, y, z, n)] || v !== mirrored[index3(x, n - 1 - y, n - 1 - z, n)])
+                    symmetric = false;
+            }
+    ok(symmetric && mirrored.some(Boolean), "seed: mirrored seeds are symmetric in x, y and z");
+}
+
+// Stability: a step that changes nothing is stable (an empty lattice stays empty, and a run pauses
+// itself); returning to the generation before last is a period-2 oscillation.
+{
+    const a = new Uint8Array([1, 0]),
+        b = new Uint8Array([0, 1]);
+    const session = new SimulationSession();
+    session.setSize(12);
+    session.reset();
+    session.oneStep();
+    ok(
+        session.snapshot.stability === "stable" &&
+            classifyStep(null, a, b) === "evolving" &&
+            classifyStep(a, b, a) === "period-2" &&
+            classifyStep(a, b, b) === "stable",
+        "lattice: stable and period-2 steps are detected"
+    );
+    session.dispose();
+}
+
+// Menus: options sort alphabetically (numbers by value) while pinned options keep their place.
+{
+    const menu = sortChoices([
+        { value: "d", label: "Default", pinned: true },
+        { value: 2, label: "Sand" },
+        { value: 10, label: "Item 10" },
+        { value: 9, label: "Item 9" },
+        { value: "c", label: "Custom", pinned: true },
+    ]);
+    ok(
+        menu.map((choice) => choice.label).join() === "Default,Item 9,Item 10,Sand,Custom",
+        "menus: sorted with pinned ends"
+    );
+    ok(
+        isChoice(SIMULATION_MODES, "spatial") &&
+            !isChoice(SIMULATION_MODES, "Spatial") &&
+            !isChoice(SIMULATION_MODES, 1),
+        "menus: isChoice accepts only listed values"
+    );
+}
+
+// Help search: every word must match the page title or the text; marks are ignored.
+{
+    const pages = [
+        { title: "Keys", items: ["[[Space]] run / pause", "**Drag** to orbit"] },
+        { title: "Rules", paragraphs: ["*Birth* counts create a cell"] },
+    ];
+    const hits = searchHelp(pages, "  BIRTH cell ");
+    ok(
+        plainText("**a** *b* `c` [[d]]") === "a b c d" &&
+            hits.length === 1 &&
+            hits[0].index === 1 &&
+            searchHelp(pages, "keys orbit")[0]?.entry === 1 &&
+            !searchHelp(pages, "   ").length,
+        "help: search matches all words across title and text"
+    );
 }
 
 // Share links: presets go by name, custom rules by counts; decoded values are validated.
@@ -329,7 +405,11 @@ ok(
             custom.boundary === "dead",
         "link: custom counts, states, size and options are clamped"
     );
-    ok(decodeRuleLink("") === null && decodeRuleLink("#p=Nope") === null, "link: no rule means no link");
+    ok(decodeRuleLink("") === null, "link: no rule means no link");
+    ok(
+        decodeRuleLink("#p=Nope")?.rule.name === PRESETS[0].name,
+        "link: an unknown preset name falls back to the default"
+    );
 }
 
 // Browser presets: stored data is untrusted and only valid rules load.
