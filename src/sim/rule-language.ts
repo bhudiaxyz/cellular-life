@@ -80,7 +80,16 @@ export function parseRuleProgram(source: string): Program {
     if (!statements.length) throw new Error("The rule program contains no statements.");
     return { name, statements, source };
 }
-export const EXAMPLE_PROGRAM = `# Reef ecosystem: life colonises water and slowly becomes algae\nrule Reef Garden\nbirth life 5,6\nsurvive life 4,5,6\nconvert water to algae when life >= 3\ndecay algae when life < 2`;
+
+/** The sample program the panel's Example button restores: life colonises water as algae. */
+export const EXAMPLE_PROGRAM = [
+    "# Reef ecosystem: life colonises water and slowly becomes algae",
+    "rule Reef Garden",
+    "birth life 5,6",
+    "survive life 4,5,6",
+    "convert water to algae when life >= 3",
+    "decay algae when life < 2",
+].join("\n");
 
 /** Derive the classic Life rule fields from a compiled spatial program. */
 export function toLifeRule(program: Program): Rule {

@@ -74,7 +74,9 @@ src/styles/          app.css, theme.css (tokens), form-controls.css, topbar.css,
 ## 4. Lattice and rules
 
 The bounded lattice is a flat `Uint8Array` of `size ** 3` microvoxels. The index is
-`x + size * (y + size * z)`. State `0` is empty and `1` is living matter. In Life mode, values
+`x + size * (y + size * z)`. `src/sim/lattice.ts` holds the lattice scale: `MICRO_PER_MACRO` (3),
+`MACRO_CELLS` (27), the size limits `MIN_LATTICE` / `MAX_LATTICE` / `LATTICE_STEP` /
+`DEFAULT_LATTICE`, and `snapLattice`, which every size input goes through. State `0` is empty and `1` is living matter. In Life mode, values
 above `1` represent refractory decay; in spatial mode, the values identify materials.
 
 Each generation reads the previous buffer and writes a new buffer. Keep this synchronous update
@@ -82,7 +84,9 @@ model: the order in which cells are visited must not change the result.
 
 The engine supports Moore and von Neumann neighborhoods, built-in or custom masks, dead or wrapping
 boundaries, multiple rule sets, and union or intersection composition. Rule definitions and masks
-belong in `src/sim/rules.ts`.
+belong in `src/sim/rules.ts`, with the rule limits (`MAX_NEIGHBOURS`, `MIN_STATES`,
+`MAX_STATES`) and the validation every input path shares: `isNeighbourCount`, `parseCounts`,
+`sortedCounts`, `clampStates`, `isNeighbourOffset`, `toNeighbourhood` and `copyRule`.
 
 ## 5. Spatial matter
 
@@ -118,8 +122,8 @@ neighborhood, boundaries, masks, and rule configuration.
 
 Imports are untrusted input. Validate the version, lattice dimensions, cell count, cell states, and
 custom offsets before the session changes. Seed dimensions count microvoxels, and imported cells
-continue to evolve independently; macro grouping is render-only. Current imports accept sizes from `8` through `64`;
-the interface's size control uses its own supported steps.
+continue to evolve independently; macro grouping is render-only. Imports accept sizes from `8`
+through `MAX_LATTICE`; the size slider uses `MIN_LATTICE` and `LATTICE_STEP`.
 
 `src/store/seed-files.ts` handles JSON import/export, the self-contained HTML export, Save PNG and
 Copy link. Escape dynamic text and prevent serialized seed content from terminating the generated
@@ -127,8 +131,10 @@ script.
 
 Share links (`src/store/rule-link.ts`) carry the rule, neighbourhood, boundary and size in the URL
 hash, never cells; built-in presets go by name, anything else by counts. Saved presets
-(`src/store/user-presets.ts`) live in localStorage. Both are untrusted on load: counts are clamped to
-0–26, states to 2–16 and sizes to the slider's range, and invalid entries are dropped. Presets may
+(`src/store/user-presets.ts`) live in localStorage. Both are untrusted on load and go through
+the `sim/rules.ts` and `sim/lattice.ts` validators, and invalid entries are dropped.
+`db/cellular_life.sql` repeats the same limits (counts 0–26, states 2–16, names up to 32
+characters, 40 presets); keep it in step with those constants. Presets may
 carry their own neighbourhood and centred box seed (`Rule.neighbourhood`, `Rule.seed`).
 
 ## 8. Rendering
@@ -141,7 +147,10 @@ returns a lattice index to the app; the session owns the resulting state change.
 Rendering reads the current lattice and does not advance or mutate simulation rules. A complete
 3³ block of live Life cells, or of one spatial material, is drawn as one macro voxel; its 27
 microvoxels remain independent in the simulation and seed data. Slices that cut through a block
-show its microvoxels instead. Keep DOM queries and simulation logic out of renderer frame work.
+show its microvoxels instead. Macro voxels have their own instanced mesh (and pick indices) next to
+the micro-voxel mesh, which also holds the dying cells of a birth / death transition. Cells grow,
+shrink and decay about their centre. Keep DOM queries and simulation logic out of renderer frame
+work.
 
 ## 9. Voxel geometry and palettes
 
@@ -152,19 +161,21 @@ Colour data lives in `src/lib/colors.ts`: the material palettes, the 3D scene th
 standalone export page theme, so a future theme switch changes one file (the UI uses the CSS
 variables in `src/styles/theme.css`). `src/render/palettes.ts` resolves a palette for rendering:
 every colour is expanded into `SHADES` distinct shades, and Life mode takes its live, decay and
-glow roles from the spatial materials. Don't write colour literals outside those files.
+glow roles from the spatial materials (live from life, a stone-to-ash decay ramp, the halo from
+fire). Keep every pair of materials in a palette at least ΔE 20 apart, so each stays recognisable
+once shaded. Don't write colour literals outside those files.
 
 A macro voxel is meshed at the full 3³ detail at any distance, with stronger per-micro-voxel
 shading so its 27 micro voxels read as tiles; each voxel also gets a quarter turn and a hue shift.
 
 ## 10. Startup
 
-`index.html` keeps the app shell inert while the splash is visible. `BootScreen` (`features/splash.ts`) reports startup
-stages; `CellularLifeApp` creates the renderer, initializes the seed, requests optional WebGPU
+`index.html` keeps the app shell inert while the splash is visible. `BootScreen`
+(`features/splash.ts`) reports startup stages; `CellularLifeApp` creates the renderer, initializes the seed, requests optional WebGPU
 support, and completes startup after the first rendered frame. Before the renderer is created,
 `detectTier()` (`src/render/tier.ts`) probes WebGL 2 and classifies the GPU; without WebGL 2, boot
-fails with a visible message. `?tier=high|mobile-high|mid|low|very-low` forces a tier for testing. Preserve visible error reporting if
-initialization fails.
+fails with a visible message. `?tier=high|mobile-high|mid|low|very-low` forces a tier for testing.
+Preserve visible error reporting if initialization fails.
 
 ## 11. Input and UI
 
@@ -182,19 +193,26 @@ neighbours, radial, layers), Cell outlines (a shader band on `SOLID`, switched b
 Slice through the x layers, and an optional close-up depth of field on the high tier.
 `features/setup-panel.ts` binds UI events and keyboard shortcuts. The 3D stage supports
 drag-to-orbit, click-to-paint, wheel zoom down to inside the lattice, and W / S to fly the view
-forward and back. Keep labels
-accessible and insert dynamic text with `textContent`.
+forward and back. Keep labels accessible and insert dynamic text with `textContent`.
+
+The help dialog in `index.html` documents every control; update it with the controls. Public
+assets (icons, manifest) are linked by root-absolute path such as `/icons/icon.svg`, which Vite
+prefixes with the `/cellular-life/` base in dev and build; `%BASE_URL%` would double it in dev.
 
 ## 12. Checks and tooling
 
 ```sh
 npm run typecheck
 npm run check
+npm run layers
 npm run build
 ```
 
-`npm run check` runs deterministic headless assertions for simulation rules, seeds, spatial
-movement, chunk serialization, the session's reset, and device-tier classification. There is no
+`npm run check` runs deterministic headless assertions for simulation rules and presets, seeds
+(including macro clusters), macro-voxel grouping, spatial movement, chunk serialization, the
+session, share-link and stored-preset validation, palette shades, and device-tier classification.
+It imports the shared constants rather than repeating them. `npm run layers` checks the layer
+rules. There is no
 configured browser smoke-test script. Run `npm run build` for entry-point and bundle validation.
 
 ## 13. GPU compute and performance
@@ -203,10 +221,12 @@ WebGPU is optional. The session keeps the CPU lattice authoritative and uses the
 for supported Life configurations. Initialization or stepping failures fall back to CPU; keep that
 fallback explicit and testable.
 
-The renderer chooses voxel detail by camera distance, up to the tier's finest level. The tier also
+The renderer chooses micro-voxel detail by camera distance, up to the tier's finest level; macro
+voxels always use the finest, since their sub-cells are their micro voxels. The tier also
 sets the pixel-ratio cap and pixel budget, MSAA on the composer target, bloom, the shadow map size
-and softness, and the frame-rate cap. The shadow map redraws only when the cells or the LOD change. Fully enclosed cells are not
-instanced, and large lattices step down a level of detail to stay within the tier's `triBudget`.
+and softness, and the frame-rate cap. The shadow map redraws only when the cells or the LOD
+change. Fully enclosed cells are not instanced, and large lattices step the micro-voxel detail
+down to keep micro and macro triangles within the tier's `triBudget`.
 A single forward generation animates births and deaths for up to `TRANSITION_MS`; the idle loop's
 `SETTLE_MS` keeps frames coming long enough for it to finish. Changes to GPU
 resource allocation must have a matching disposal path.
@@ -221,8 +241,7 @@ stepping, and the simulation resumes when the tab is shown again.
 ## 14. Retained modules
 
 `src/lib/noise.ts` and `src/sim/world.ts` (the chunked world) are covered by checks but not used by
-the app yet. Verify
-imports and callers before treating it as active architecture.
+the app yet. Verify imports and callers before treating them as active architecture.
 
 ## 15. Browser lifecycle
 

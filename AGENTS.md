@@ -11,9 +11,9 @@ Instructions for coding agents working in this repository. Explicit user instruc
     - `npm run typecheck`: run `tsc --noEmit`.
     - `npm run check`: deterministic headless assertions in `scripts/check.ts`.
     - `npm run build`: type-check and create the Vite production bundle.
+    - `npm run layers`: enforce the source layers (`scripts/layers.ts`).
     - `npm run format`: run the configured Prettier command; format only files in scope when possible.
 - There is no configured browser smoke-test script.
-- `npm run layers`: enforce the source layers (`scripts/layers.ts`).
 - `src/main.ts` starts `src/app/app.ts`, the composition root.
 
 ## Architecture
@@ -39,7 +39,10 @@ and `sim/` stay pure (no DOM, storage, network or timers). `npm run layers` enfo
   yet. Confirm callers before extending them.
 - Load / save code (files, links, browser storage, and any future database sync) goes in `store/`;
   `db/cellular_life.sql` is the Supabase schema for saved presets.
-- `index.html` and `src/styles/app.css` define the app shell, splash, and responsive layout.
+- `index.html` and `src/styles/app.css` define the app shell, splash, help dialog and responsive
+  layout. Reference public assets in `index.html` by root-absolute path (`/icons/icon.svg`): Vite
+  adds the `/cellular-life/` base in dev and build, whereas `%BASE_URL%` doubles it in dev.
+- Keep the help dialog in `index.html` in step with the controls it describes.
 - `src/styles/` holds all CSS, imported in cascade order by `src/main.ts`: `app.css` (layout and
   splash), `theme.css` (theme tokens), then the components `form-controls.css` (fields),
   `topbar.css`, `setup-panel.css` and `dialog.css`. Each component reads the theme tokens through
@@ -69,7 +72,7 @@ and `sim/` stay pure (no DOM, storage, network or timers). `npm run layers` enfo
   `db/cellular_life.sql` must repeat some and are noted where they do.
 - Use `textContent` for dynamic labels and escape values when generating standalone HTML.
 - Keep imports one-way; use `import type` for type-only dependencies.
-- Reuse existing rule, color, palette, and geometry helpers instead of duplicating constants.
+- Reuse existing rule, colour, palette, lattice and geometry helpers instead of re-writing their logic.
 - Do not add, remove, or upgrade dependencies unless required by the task.
 - Do not commit, push, change branches, rewrite history, or discard unrelated work unless asked.
 
