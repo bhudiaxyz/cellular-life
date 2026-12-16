@@ -6,17 +6,21 @@
  *   SUB micro voxels; macro colour and micro-level shading retain a chunky but finely textured look.
  *
  * Usage
- *   AutomataRenderer builds its cell LOD geometry here; features/splash.ts uses voxelHash.
+ *   AutomataRenderer builds its cell geometry and macro grouping here; features/splash.ts uses
+ *   voxelHash.
  *
  * Highlights
  *   - Micro-voxel edges are notched and bumped deterministically, with corner ambient occlusion.
+ *   - findMacroVoxelGroups marks complete uniform 3³ lattice blocks to draw as one macro voxel
+ *     (Life: 27 live cells; spatial: one material); the simulation data is untouched.
  *
- * See also: renderer.ts, ../features/splash.ts.
+ * See also: renderer.ts, ../features/splash.ts, ../sim/seeds.ts.
  */
 import * as THREE from "three";
+import { MICRO_PER_MACRO } from "../sim/lattice";
 
 /** Micro voxels per macro voxel along each axis (1 = macro voxels only). */
-export let SUB = 3;
+export let SUB = MICRO_PER_MACRO;
 
 /** Set the micro-voxel subdivision used by the next voxelFaces and faceGeometry calls. */
 export function setVoxelDetail(sub: number) {
@@ -98,8 +102,11 @@ export function voxelHash(x: number, y: number, z: number) {
     return ((h >>> 0) % 997) / 997;
 }
 
-/** Faces of the boxes at SUB × resolution, in sub-voxel units (faceGeometry scales them back). */
-export function voxelFaces(boxes: Box[]): { solid: FaceSet } {
+/**
+ * Faces of the boxes at SUB × resolution, in sub-voxel units (faceGeometry scales them back).
+ * `tileShade` is how much each micro voxel's shade varies, so its tile reads on a face.
+ */
+export function voxelFaces(boxes: Box[], tileShade = 0.12): { solid: FaceSet } {
     type Cell = { x: number; y: number; z: number; c: number };
     const grid = new Map<number, Cell>();
     for (const [bx, by, bz, bw, bh, bd, c] of boxes) {
@@ -143,7 +150,7 @@ export function voxelFaces(boxes: Box[]): { solid: FaceSet } {
     const ao = [1, 1, 1, 1];
     for (const { x, y, z, c } of grid.values()) {
         const macro = voxelHash(Math.floor(x / SUB), Math.floor(y / SUB), Math.floor(z / SUB));
-        rgb.setHex(c).multiplyScalar((0.88 + 0.16 * macro) * (0.93 + 0.12 * voxelHash(x, y, z)));
+        rgb.setHex(c).multiplyScalar((0.88 + 0.16 * macro) * (0.99 - tileShade / 2 + tileShade * voxelHash(x, y, z)));
         for (const { n, quad } of FACES) {
             if (has(x + n[0], y + n[1], z + n[2])) continue;
             // Corners darken into the creases they sit in.
@@ -198,3 +205,49 @@ SOLID.onBeforeCompile = (shader) => {
             }`
         );
 };
+
+export interface MacroVoxelGroups {
+    /** Marks each micro cell that belongs to a complete macro voxel. */
+    members: Uint8Array;
+    /** Number of complete macro voxels within the requested x-slice. */
+    count: number;
+}
+
+/** Mark complete uniform micro blocks for visual aggregation, respecting an optional x-slice. */
+export function findMacroVoxelGroups(
+    cells: Uint8Array,
+    size: number,
+    xLimit = size,
+    spatialMaterials = false
+): MacroVoxelGroups {
+    if (!Number.isInteger(size) || size < 1 || cells.length !== size ** 3)
+        throw new Error("Cannot group micro voxels: lattice dimensions do not match its cell buffer.");
+    if (!Number.isInteger(xLimit) || xLimit < 0 || xLimit > size)
+        throw new Error("Cannot group micro voxels: x-slice is outside the lattice.");
+
+    const members = new Uint8Array(cells.length);
+    let count = 0;
+    for (let z = 0; z + MICRO_PER_MACRO <= size; z += MICRO_PER_MACRO)
+        for (let y = 0; y + MICRO_PER_MACRO <= size; y += MICRO_PER_MACRO)
+            for (let x = 0; x + MICRO_PER_MACRO <= xLimit; x += MICRO_PER_MACRO) {
+                const state = cells[x + size * (y + size * z)];
+                if (!state || (!spatialMaterials && state !== 1)) continue;
+
+                let uniform = true;
+                for (let dz = 0; dz < MICRO_PER_MACRO && uniform; dz++)
+                    for (let dy = 0; dy < MICRO_PER_MACRO && uniform; dy++)
+                        for (let dx = 0; dx < MICRO_PER_MACRO; dx++)
+                            if (cells[x + dx + size * (y + dy + size * (z + dz))] !== state) {
+                                uniform = false;
+                                break;
+                            }
+                if (!uniform) continue;
+
+                for (let dz = 0; dz < MICRO_PER_MACRO; dz++)
+                    for (let dy = 0; dy < MICRO_PER_MACRO; dy++)
+                        for (let dx = 0; dx < MICRO_PER_MACRO; dx++)
+                            members[x + dx + size * (y + dy + size * (z + dz))] = 1;
+                count++;
+            }
+    return { members, count };
+}

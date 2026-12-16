@@ -51,8 +51,8 @@ Eight layers; each imports only from the layers before it (enforced by `npm run 
 `sim/` are pure: no DOM, storage, network or timers.
 
 ```text
-src/lib/          1  pure helpers: math.ts, noise.ts, colors.ts
-src/sim/          2  pure automata: rules, life (Life stepping), seeds (shared micro/macro scale),
+src/lib/          1  pure helpers: math.ts, noise.ts, colors.ts (all colours and themes)
+src/sim/          2  pure automata: lattice (micro/macro scale, size limits), rules, life, seeds,
                      spatial (sand / water),
                      rule-language, advanced-spatial, reactions, world (sparse chunked world)
 src/compute/      3  gpu.ts, the optional WebGPU Life backend
@@ -60,7 +60,7 @@ src/state/        4  simulation-session.ts: simulation state and stepping, no DO
 src/components/   5  generic UI: dom.ts (element lookup, full screen), message-dialog.ts
 src/store/        6  load / save: seed-files.ts (seed JSON, standalone HTML, PNG, Copy link),
                      rule-link.ts (share-link URL hash), user-presets.ts (presets in localStorage)
-src/render/       7  three.js: renderer.ts, voxel-scale.ts (visual grouping), voxel.ts (mesher),
+src/render/       7  three.js: renderer.ts, voxel.ts (mesher, 3³ macro grouping),
                      orbit-controls.ts, palettes.ts, tier.ts (GPU tier detection and quality settings)
 src/features/     8  setup-panel.ts (panel / top-bar bindings and view), splash.ts (boot stages
                      and the voxel emblem)
@@ -148,9 +148,14 @@ show its microvoxels instead. Keep DOM queries and simulation logic out of rende
 Voxel geometry lives in `src/render/voxel.ts`: the automata renderer builds its cell LODs there and
 the splash emblem reuses its hash.
 
-Palette selection lives in `src/render/palettes.ts`. Shared named colors belong in
-`src/lib/colors.ts`; single-use colors should stay local to their feature. Avoid duplicate color
-literals when a shared constant already exists.
+Colour data lives in `src/lib/colors.ts`: the material palettes, the 3D scene theme and the
+standalone export page theme, so a future theme switch changes one file (the UI uses the CSS
+variables in `src/styles/theme.css`). `src/render/palettes.ts` resolves a palette for rendering:
+every colour is expanded into `SHADES` distinct shades, and Life mode takes its live, decay and
+glow roles from the spatial materials. Don't write colour literals outside those files.
+
+A macro voxel is meshed at the full 3³ detail at any distance, with stronger per-micro-voxel
+shading so its 27 micro voxels read as tiles; each voxel also gets a quarter turn and a hue shift.
 
 ## 10. Startup
 

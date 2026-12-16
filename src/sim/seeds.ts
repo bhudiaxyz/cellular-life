@@ -4,23 +4,49 @@
  * Purpose
  *   Create deterministic initial lattices and validate imported seed data.
  *
+ * Usage
+ *   Called by SimulationSession and ../store/seed-files.ts.
+ *
  * Highlights
  *   - Generated seeds warm the sparse index used by the Life stepper.
  *   - Macro-cluster seeds provide complete 3³ cores with scattered microvoxel attachments.
  *
- * Usage
- *   Called by SimulationSession and ../store/seed-files.ts.
- *
- * See also: life.ts, rules.ts.
+ * See also: life.ts, rules.ts, lattice.ts.
  */
-import { rng } from "../lib/math";
+import { clamp, rng } from "../lib/math";
 import { index3, prepareSparseIndex } from "./life";
-import type { NeighbourOffset, Neighbourhood, Rule } from "./rules";
+import {
+    isNeighbourOffset,
+    MAX_STATES,
+    type Boundary,
+    type NeighbourOffset,
+    type Neighbourhood,
+    type Rule,
+} from "./rules";
+import { MAX_LATTICE, MICRO_PER_MACRO } from "./lattice";
 
-/** Micro cells along each edge of a macro block used by clustered seeds and rendering. */
-export const MICRO_PER_MACRO = 3;
+/** The seed generators, in the order the seed-pattern menu lists them. */
+export const SEED_KINDS = [
+    "random",
+    "sphere",
+    "shell",
+    "noise",
+    "cross",
+    "sand",
+    "water",
+    "box",
+    "macro-clusters",
+] as const;
 
-export type SeedKind = "random" | "sphere" | "shell" | "noise" | "cross" | "sand" | "water" | "box" | "macro-clusters";
+export type SeedKind = (typeof SEED_KINDS)[number];
+
+/** Share of cells a generated seed fills, before its pattern shapes it. */
+export const DEFAULT_DENSITY = 0.22;
+
+/** Whether a value names a seed generator. */
+export function isSeedKind(value: unknown): value is SeedKind {
+    return SEED_KINDS.includes(value as SeedKind);
+}
 
 export interface SeedData {
     programSource?: string;
@@ -35,7 +61,7 @@ export interface SeedData {
     combine?: "union" | "intersection";
     neighbourMask?: NeighbourOffset[];
     neighbourhood?: Neighbourhood;
-    boundary?: "dead" | "wrap";
+    boundary?: Boundary;
 }
 
 /**
@@ -46,7 +72,7 @@ export interface SeedData {
 export function makeSeed(
     size: number,
     kind: SeedKind = "sphere",
-    density = 0.22,
+    density = DEFAULT_DENSITY,
     seed = 12345,
     boxRadius = size / 4
 ): Uint8Array {
@@ -56,8 +82,8 @@ export function makeSeed(
         radius = size * 0.34;
     if (kind === "macro-clusters") {
         const blockCount = Math.floor(size / MICRO_PER_MACRO),
-            coreChance = Math.max(0, Math.min(1, density * 2.8)),
-            attachmentChance = Math.max(0, Math.min(1, density * 0.55)),
+            coreChance = clamp(density * 2.8, 0, 1),
+            attachmentChance = clamp(density * 0.55, 0, 1),
             coreBlocks: [number, number, number][] = [];
         for (let bz = 0; bz < blockCount; bz++)
             for (let by = 0; by < blockCount; by++)
@@ -141,19 +167,10 @@ export function importSeed(data: unknown): SeedData {
     const d = data as Partial<SeedData>;
     if (d.version !== 1 || !Number.isInteger(d.size) || !d.cells || d.cells.length !== (d.size as number) ** 3)
         throw new Error("Seed file has an unsupported format or invalid dimensions");
-    if (d.size! < 8 || d.size! > 64) throw new Error("Seed dimensions must be between 8³ and 64³");
-    if (
-        d.neighbourMask &&
-        !d.neighbourMask.every(
-            (v) =>
-                Array.isArray(v) &&
-                v.length === 3 &&
-                v.every((x) => Number.isInteger(x) && x >= -1 && x <= 1) &&
-                v.some((x) => x !== 0)
-        )
-    )
+    if (d.size! < 8 || d.size! > MAX_LATTICE) throw new Error(`Seed dimensions must be between 8³ and ${MAX_LATTICE}³`);
+    if (d.neighbourMask && !d.neighbourMask.every(isNeighbourOffset))
         throw new Error("Seed contains an invalid neighbour mask");
-    if (!Array.from(d.cells).every((v) => Number.isInteger(v) && v >= 0 && v <= 16))
+    if (!Array.from(d.cells).every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_STATES))
         throw new Error("Seed contains invalid cell states");
     return d as SeedData;
 }

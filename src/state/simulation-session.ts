@@ -15,12 +15,18 @@
 import {
     PRESETS,
     NEIGHBOUR_MASKS,
+    clampStates,
+    copyRule,
+    CUSTOM_RULE,
+    parseCounts,
+    type Boundary,
     type EngineConfig,
     type Rule,
     type Neighbourhood,
     type PresetSeed,
 } from "../sim/rules";
-import { makeSeed, exportSeed, type SeedData, type SeedKind } from "../sim/seeds";
+import { DEFAULT_DENSITY, makeSeed, exportSeed, type SeedData, type SeedKind } from "../sim/seeds";
+import { DEFAULT_LATTICE, snapLattice } from "../sim/lattice";
 import { generationChange, step, population, invalidateSparseIndex } from "../sim/life";
 import { stepSpatial } from "../sim/spatial";
 import { WebGPUAutomata } from "../compute/gpu";
@@ -32,7 +38,7 @@ export interface SimulationState {
     size: number;
     rule: Rule;
     neighbourhood: Neighbourhood;
-    boundary: "dead" | "wrap";
+    boundary: Boundary;
     extraRules: Rule[];
     combine: "union" | "intersection";
     maskName: string;
@@ -54,8 +60,8 @@ export interface SimulationState {
 
 export class SimulationSession {
     private readonly state: SimulationState = {
-        size: 36,
-        rule: { ...PRESETS[0], birth: [...PRESETS[0].birth], survive: [...PRESETS[0].survive] },
+        size: DEFAULT_LATTICE,
+        rule: copyRule(PRESETS[0]),
         neighbourhood: "moore",
         boundary: "dead",
         extraRules: [],
@@ -64,12 +70,12 @@ export class SimulationSession {
         customMask: [],
         computeMode: "auto",
         simulationMode: "life",
-        cells: new Uint8Array(36 ** 3),
+        cells: new Uint8Array(DEFAULT_LATTICE ** 3),
         generation: 0,
         running: false,
         interval: 120,
         program: null,
-        density: 0.22,
+        density: DEFAULT_DENSITY,
         seedKind: "sphere",
         boxSeed: { density: 0.3, radius: 5 },
         lastStep: null,
@@ -145,7 +151,7 @@ export class SimulationSession {
     setPreset(name: string): Rule | null {
         const preset = PRESETS.find((candidate) => candidate.name === name);
         if (!preset) return null;
-        this.state.rule = this.copyRule(preset);
+        this.state.rule = copyRule(preset);
         this.state.neighbourhood = preset.neighbourhood ?? "moore";
         if (preset.seed) {
             // Presets with their own seed start from it, as they were designed to.
@@ -158,23 +164,12 @@ export class SimulationSession {
 
     /** Parse and apply custom birth, survival, and state-count settings. */
     setCustomRule(birthText: string, surviveText: string, statesText: string) {
-        /** Parse a comma- or space-separated list of valid neighbor counts. */
-        const parse = (value: string) =>
-            [
-                ...new Set(
-                    value
-                        .split(/[ ,]+/)
-                        .filter(Boolean)
-                        .map(Number)
-                        .filter((count) => Number.isInteger(count) && count >= 0 && count <= 26)
-                ),
-            ].sort((a, b) => a - b);
         this.state.rule = {
             ...this.state.rule,
-            name: "Custom",
-            birth: parse(birthText),
-            survive: parse(surviveText),
-            states: clamp(Number(statesText) || 2, 2, 16),
+            name: CUSTOM_RULE,
+            birth: parseCounts(birthText),
+            survive: parseCounts(surviveText),
+            states: clampStates(statesText),
         };
         this.publish();
     }
@@ -192,7 +187,7 @@ export class SimulationSession {
     }
 
     /** Set the lattice boundary behavior. */
-    setBoundary(boundary: "dead" | "wrap") {
+    setBoundary(boundary: Boundary) {
         this.state.boundary = boundary;
     }
 
@@ -226,9 +221,9 @@ export class SimulationSession {
         this.updateComputeStatus();
     }
 
-    /** Resize the lattice, regenerate its seed, and reset the generation. */
+    /** Resize the lattice (snapped to the slider's range and step), regenerate its seed, and reset the generation. */
     setSize(size: number) {
-        this.state.size = size;
+        this.state.size = snapLattice(size);
         this.startFrom(this.newSeed());
     }
 
@@ -251,7 +246,7 @@ export class SimulationSession {
     applyProgram(source: string): string {
         const program = parseRuleProgram(source);
         this.state.program = program;
-        this.state.rule = this.copyRule(toLifeRule(program));
+        this.state.rule = copyRule(toLifeRule(program));
         this.state.simulationMode = "spatial";
         this.onComputeStatus?.("CPU · programmable rules");
         this.pause();
@@ -285,10 +280,10 @@ export class SimulationSession {
         this.state.generation = 0;
         this.state.lastStep = null;
         this.seed = this.state.cells.slice();
-        if (data.ruleConfig) this.state.rule = this.copyRule(data.ruleConfig);
+        if (data.ruleConfig) this.state.rule = copyRule(data.ruleConfig);
         else {
             const preset = PRESETS.find((candidate) => candidate.name === data.rule);
-            if (preset) this.state.rule = this.copyRule(preset);
+            if (preset) this.state.rule = copyRule(preset);
         }
         this.state.extraRules = (data.ruleSets ?? []).slice(0, 3);
         this.state.simulationMode = data.simulationMode ?? "life";
@@ -420,11 +415,6 @@ export class SimulationSession {
                     ? "WebGPU"
                     : "CPU fallback";
         this.onComputeStatus?.(status);
-    }
-
-    /** Clone a rule and its count arrays to avoid sharing mutable preset state. */
-    private copyRule(rule: Rule): Rule {
-        return { ...rule, birth: [...rule.birth], survive: [...rule.survive] };
     }
 
     /** Notify the presentation layer that session state has changed. */

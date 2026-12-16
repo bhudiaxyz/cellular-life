@@ -26,7 +26,7 @@ import { bindSeedFiles, type SeedFileActions } from "../store/seed-files";
 import { decodeRuleLink, type RuleLink } from "../store/rule-link";
 import { deleteUserPreset, loadUserPresets, saveUserPreset } from "../store/user-presets";
 import { showMessageDialog } from "../components/message-dialog";
-import type { Neighbourhood, NeighbourOffset } from "../sim/rules";
+import type { Boundary, Neighbourhood, NeighbourOffset } from "../sim/rules";
 import type { SeedData, SeedKind } from "../sim/seeds";
 
 /** Idle: ms the loop keeps drawing after the last input or generation, before it stops. */
@@ -188,7 +188,7 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
     }
 
     /** Set whether lattice edges are dead or wrap around. */
-    setBoundary(boundary: "dead" | "wrap") {
+    setBoundary(boundary: Boundary) {
         this.session.setBoundary(boundary);
     }
 

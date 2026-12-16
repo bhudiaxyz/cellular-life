@@ -14,7 +14,18 @@
  *
  * See also: ../sim/rules.ts, rule-link.ts, seed-files.ts.
  */
-import { addPreset, removePreset, PRESETS, type Rule } from "../sim/rules";
+import {
+    addPreset,
+    copyRule,
+    isNeighbourCount,
+    MAX_STATES,
+    MIN_STATES,
+    removePreset,
+    PRESETS,
+    sortedCounts,
+    toNeighbourhood,
+    type Rule,
+} from "../sim/rules";
 
 const KEY = "cellular-life.user-presets";
 
@@ -22,10 +33,10 @@ const KEY = "cellular-life.user-presets";
 const NAME_MAX = 32,
     PRESET_MAX = 40;
 
-/** Neighbour counts as a sorted, unique list in 0–26, or null when not a list of them. */
+/** Neighbour counts as a sorted, unique list in 0..MAX_NEIGHBOURS, or null when not a list of them. */
 function counts(value: unknown): number[] | null {
-    if (!Array.isArray(value) || !value.every((n) => Number.isInteger(n) && n >= 0 && n <= 26)) return null;
-    return [...new Set(value as number[])].sort((a, b) => a - b);
+    if (!Array.isArray(value) || !value.every(isNeighbourCount)) return null;
+    return sortedCounts(value as number[]);
 }
 
 /** Parse stored presets, keeping only valid rules (as user presets, with clean fields). */
@@ -43,14 +54,22 @@ export function parseUserPresets(json: string | null): Rule[] {
         const birth = counts(r?.birth),
             survive = counts(r?.survive);
         const name = typeof r?.name === "string" ? r.name.trim().slice(0, NAME_MAX) : "";
-        if (!name || !birth || !survive || !Number.isInteger(r?.states) || r!.states! < 2 || r!.states! > 16) continue;
+        if (
+            !name ||
+            !birth ||
+            !survive ||
+            !Number.isInteger(r?.states) ||
+            r!.states! < MIN_STATES ||
+            r!.states! > MAX_STATES
+        )
+            continue;
         rules.push({
             name,
             birth,
             survive,
             states: r!.states!,
             description: "Saved in this browser.",
-            neighbourhood: r?.neighbourhood === "von-neumann" ? "von-neumann" : "moore",
+            neighbourhood: toNeighbourhood(r?.neighbourhood),
             user: true,
         });
     }
@@ -90,10 +109,8 @@ export function saveUserPreset(rule: Rule, name: string): { saved: Rule | null; 
     if (!PRESETS.some((preset) => preset.name === clean) && PRESETS.filter((p) => p.user).length >= PRESET_MAX)
         return { saved: null, message: `At most ${PRESET_MAX} presets can be saved; delete one first.` };
     const saved: Rule = {
-        ...rule,
+        ...copyRule(rule),
         name: clean,
-        birth: [...rule.birth],
-        survive: [...rule.survive],
         description: "Saved in this browser.",
         seed: undefined,
         user: true,

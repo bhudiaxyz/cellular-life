@@ -4,18 +4,19 @@
  * Purpose
  *   Move spatial materials through a bounded voxel lattice without multi-cell jumps.
  *
- * Highlights
- *   - A top-to-bottom traversal prevents falling materials from moving more than one cell per tick.
- *
  * Usage
  *   Called by SimulationSession when the app is in spatial mode.
+ *
+ * Highlights
+ *   - A top-to-bottom traversal prevents falling materials from moving more than one cell per tick.
  *
  * See also: life.ts, reactions.ts, advanced-spatial.ts.
  */
 import { index3, invalidateSparseIndex } from "./life";
+import type { Boundary } from "./rules";
 
 /** Advance falling and flowing materials by at most one cell per generation. */
-export function stepSpatial(cells: Uint8Array, size: number, boundary: "dead" | "wrap" = "dead"): Uint8Array {
+export function stepSpatial(cells: Uint8Array, size: number, boundary: Boundary = "dead"): Uint8Array {
     const out = cells.slice();
 
     /** Test whether a destination is empty, applying wraparound when enabled. */

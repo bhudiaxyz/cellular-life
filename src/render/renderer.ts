@@ -9,7 +9,8 @@
  *
  * Highlights
  *   - The rule engine's microvoxels stay independent; uniform, complete 3³ blocks are rendered
- *     as macro voxels without changing simulation or seed data.
+ *     as macro voxels without changing simulation or seed data. Every voxel gets a quarter turn
+ *     and a slight hue shift, so neighbours don't share one notch pattern or shade.
  *   - Shares voxel meshing and materials, blooms bright cells, casts shadows onto the lattice
  *     grid, and keeps automata palettes feature-local.
  *   - Cost follows the device tier (render/tier.ts): pixel ratio and budget, MSAA, bloom, shadow
@@ -33,12 +34,13 @@ import { FXAAPass } from "three/addons/postprocessing/FXAAPass.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { voxelFaces, faceGeometry, setVoxelDetail, SOLID, OUTLINE, voxelHash, type Box } from "./voxel";
 import type { TierSettings } from "./tier";
-import { getPalette, getPaletteNames } from "./palettes";
-import { MAX_PHI, MIN_PHI, OrbitControls, type OrbitState } from "./orbit-controls";
+import { getPalette, getPaletteNames, SHADES } from "./palettes";
+import { MAX_PHI, MAX_RADIUS, MIN_PHI, OrbitControls, type OrbitState } from "./orbit-controls";
 import { clamp } from "../lib/math";
-import { CELL_NEXT } from "../lib/colors";
-import { MICRO_PER_MACRO } from "../sim/seeds";
-import { findMacroVoxelGroups } from "./voxel-scale";
+import { CELL_NEXT, cssHex, SCENE } from "../lib/colors";
+import { MAX_LATTICE, MICRO_PER_MACRO } from "../sim/lattice";
+import { MAX_NEIGHBOURS } from "../sim/rules";
+import { findMacroVoxelGroups } from "./voxel";
 
 /** The floor grid extends this share of the lattice edge beyond each side, in whole cells. */
 const FLOOR_MARGIN = 0.75;
@@ -54,14 +56,24 @@ const TRANSITION_MS = 140,
     TRANSITION_MAX = 20000;
 /** Newborn cells start this much brighter (into the bloom) and settle over the transition. */
 const NEWBORN_GLOW = 1.9;
-/** Colour-by ramps: sparse fronts (density) and the newest cells (age) take these tints. */
-const FRONT_TINT = 0xffc46b,
-    AGE_SPAN = 12;
+/** Age colouring: generations over which the newest cells fade from the newborn tint. */
+const AGE_SPAN = 12;
 /** Camera fit: orbit distance per lattice edge at a landscape aspect, and the easing time. */
 const FIT_PER_CELL = 1.22,
     FIT_MS = 900;
-/** Entries per transitioning instance: instance, x, y, z, grows, scale, r, g, b. */
-const MOVE = 9;
+/** Entries per transitioning instance: instance, x, y, z, grows, edge (1 = macro), r, g, b, turn. */
+const MOVE = 10;
+/** Most macro voxels the largest lattice can hold. */
+const MACRO_MAX = Math.floor(MAX_LATTICE / MICRO_PER_MACRO) ** 3;
+/** Height shading: brightness at the floor, and the extra at the top of the lattice. */
+const HEIGHT_BASE = 0.82,
+    HEIGHT_SHADE = 0.14;
+/** Pan / fly reach: the least the view may move from the centre, in world units. */
+const MIN_REACH = 4;
+/** Palette colouring: the per-voxel hue spread, so neighbouring voxels of one material vary. */
+const HUE_JITTER = 0.04;
+/** Shade spread between the micro voxels on a macro voxel's faces (voxel.ts's default is 0.12). */
+const MACRO_TILE_SHADE = 0.3;
 
 /**
  * How Life cells are coloured: material palette, neighbour density (a warm tint on sparse fronts),
@@ -100,7 +112,14 @@ export class AutomataRenderer {
     onCellClick: ((index: number) => void) | null = null;
     readonly controls: OrbitState & { target: THREE.Vector3 };
     private orbitControls: OrbitControls;
+    /** Individual micro voxels (plain cubes), plus dying cells during a transition. */
     private mesh: THREE.InstancedMesh;
+    /** Complete 3³ blocks, each drawn as one detailed macro voxel. */
+    private macroMesh: THREE.InstancedMesh;
+    private macroIndices = new Int32Array(MACRO_MAX);
+    private macroGeometry: THREE.BufferGeometry;
+    /** Triangles in one macro voxel. */
+    private macroTris: number;
     private decayMesh: THREE.InstancedMesh;
     private lodGeometry: THREE.BufferGeometry[] = [];
     private activeLod = -1;
@@ -113,7 +132,6 @@ export class AutomataRenderer {
     private palette = getPalette("Automata");
     private states: Uint8Array = new Uint8Array();
     private size = 0;
-    private macroGroupMembers: Uint8Array = new Uint8Array(0);
     private spatial = false;
     private canvas: HTMLCanvasElement;
     private resizeObserver: ResizeObserver;
@@ -196,7 +214,7 @@ export class AutomataRenderer {
         if (!tier.msaa) this.composer.addPass(new FXAAPass());
         this.renderer.toneMapping = THREE.NeutralToneMapping;
         this.renderer.toneMappingExposure = EXPOSURE;
-        this.renderer.setClearColor(0x0b1725);
+        this.renderer.setClearColor(SCENE.background);
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         // Soft room reflections, so glossy voxels show highlights beyond the three lights.
         const pmrem = new THREE.PMREMGenerator(this.renderer),
@@ -208,35 +226,43 @@ export class AutomataRenderer {
         this.scene.environmentIntensity = ENV_INTENSITY;
         this.backdrop = makeBackdrop();
         this.scene.background = this.backdrop;
-        this.scene.fog = new THREE.FogExp2(0x0b1725, 0.008);
+        this.scene.fog = new THREE.FogExp2(SCENE.background, 0.008);
         // Dim sky fill, so cells read by the shadows they cast on each other; a lighter ground bounce
         // keeps undersides green rather than black.
-        this.scene.add(new THREE.HemisphereLight(0xcceaff, 0xa2b4c6, 0.35));
-        const key = new THREE.DirectionalLight(0xffe4bd, 4);
+        this.scene.add(new THREE.HemisphereLight(SCENE.sky, SCENE.ground, 0.35));
+        const key = new THREE.DirectionalLight(SCENE.keyLight, 4);
         key.castShadow = tier.shadowMap > 0;
         key.shadow.mapSize.set(tier.shadowMap, tier.shadowMap);
         key.shadow.radius = tier.softShadows ? 2.5 : 1;
         this.key = key;
         this.scene.add(key);
-        const rim = new THREE.DirectionalLight(0x56a9ff, 1);
+        const rim = new THREE.DirectionalLight(SCENE.rimLight, 1);
         rim.position.set(-24, 12, -20);
         this.scene.add(rim);
         const boxes: Box[] = [[0, 0, 0, 1, 1, 1, 0xffffff]];
-        this.maxLod = clamp(Math.round(tier.sub), 1, 3) - 1;
+        this.maxLod = clamp(Math.round(tier.sub), 1, MICRO_PER_MACRO) - 1;
         for (let detail = 1; detail <= this.maxLod + 1; detail++) {
             setVoxelDetail(detail);
             this.lodGeometry.push(faceGeometry(voxelFaces(boxes).solid, 1));
         }
         this.lodTris = this.lodGeometry.map((g) => g.attributes.position.count / 3);
-        this.max = 64 ** 3;
+        // A macro voxel's 3³ sub-cells are its micro voxels: it keeps the finest detail at any
+        // distance, shaded per micro voxel so they read on its faces. The distance LOD applies to
+        // individual micro voxels only.
+        this.macroGeometry = faceGeometry(voxelFaces(boxes, MACRO_TILE_SHADE).solid, 1);
+        this.macroTris = this.macroGeometry.attributes.position.count / 3;
+        this.max = MAX_LATTICE ** 3;
         this.cellIndices = new Int32Array(this.max);
         this.mesh = new THREE.InstancedMesh(this.lodGeometry[0], SOLID, this.max);
-        this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        this.mesh.count = 0;
-        this.mesh.castShadow = true;
-        this.mesh.receiveShadow = true;
-        this.mesh.frustumCulled = false;
-        this.scene.add(this.mesh);
+        this.macroMesh = new THREE.InstancedMesh(this.macroGeometry, SOLID, MACRO_MAX);
+        for (const mesh of [this.mesh, this.macroMesh]) {
+            mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            mesh.count = 0;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            mesh.frustumCulled = false;
+            this.scene.add(mesh);
+        }
         const glowMat = new THREE.MeshBasicMaterial({
             color: 0xffffff,
             transparent: true,
@@ -253,7 +279,7 @@ export class AutomataRenderer {
         this.scene.add(this.decayMesh);
         this.shadowPlane = new THREE.Mesh(
             new THREE.PlaneGeometry(1, 1),
-            new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.5 })
+            new THREE.ShadowMaterial({ color: SCENE.shadow, opacity: 0.5 })
         );
         this.shadowPlane.rotation.x = -Math.PI / 2;
         this.shadowPlane.receiveShadow = true;
@@ -265,7 +291,7 @@ export class AutomataRenderer {
                 clipBias: 0.003,
                 textureWidth: 1024,
                 textureHeight: 1024,
-                color: 0x3a4a5c,
+                color: SCENE.mirror,
             });
             this.reflector.rotation.x = -Math.PI / 2;
             this.scene.add(this.reflector);
@@ -307,15 +333,12 @@ export class AutomataRenderer {
             prev = this.states;
         const cut = this.slice >= 1 ? n : Math.round(this.slice * n);
         const macroGroups = findMacroVoxelGroups(cells, n, n, spatial);
-        const macroGroupsStable =
-            this.macroGroupMembers.length === macroGroups.members.length &&
-            macroGroups.members.every((member, i) => member === this.macroGroupMembers[i]);
+        // Blocks fill and empty most generations; newborn macro voxels grow as one, the rest per micro.
         const animate =
             generation === this.generation + 1 &&
             n === this.size &&
             spatial === this.spatial &&
-            prev.length === cells.length &&
-            macroGroupsStable;
+            prev.length === cells.length;
         if (this.ages.length !== cells.length || generation <= 0 || generation < this.generation)
             this.ages = new Uint16Array(cells.length);
         else if (animate)
@@ -327,7 +350,6 @@ export class AutomataRenderer {
         this.states = cells;
         this.size = n;
         this.spatial = spatial;
-        this.macroGroupMembers = macroGroups.members;
         if (n !== this.floorSize) this.fitFloor(n);
         this.fitShadow(n);
         let maxState = 2;
@@ -337,10 +359,14 @@ export class AutomataRenderer {
             heightScale = 1 / Math.max(1, n - 1),
             mode = spatial ? "palette" : this.colorMode;
 
+        /** A lattice coordinate as a world coordinate (macro voxels are one unit). */
+        const world = (c: number) => (c - positionOffset) / MICRO_PER_MACRO;
+
         /** The lattice state at a coordinate; 0 outside the bounds or beyond the slice. */
         const at = (x: number, y: number, z: number) =>
             x < 0 || y < 0 || z < 0 || x >= cut || y >= n || z >= n ? 0 : cells[x + n * (y + n * z)];
         let count = 0,
+            macroCount = 0,
             glowCount = 0;
         this.moving.length = 0;
         for (let z = 0; z < n; z++)
@@ -364,7 +390,7 @@ export class AutomataRenderer {
                                 faceNeighbours += +!!at(x + u, y + v, z + MICRO_PER_MACRO);
                             }
                         if (faceNeighbours === 6 * MICRO_PER_MACRO ** 2) continue;
-                        around = Math.round((faceNeighbours / (6 * MICRO_PER_MACRO ** 2)) * 26);
+                        around = Math.round((faceNeighbours / (6 * MICRO_PER_MACRO ** 2)) * MAX_NEIGHBOURS);
                     } else {
                         if (
                             at(x + 1, y, z) &&
@@ -385,27 +411,37 @@ export class AutomataRenderer {
                         age = decaying ? (s - 2) / Math.max(1, maxState - 2) : 1;
                     const scale = s > 1 ? (spatial ? 0.88 : 0.66 + 0.22 * age) : 1;
                     const unitScale = macro ? 1 : 1 / MICRO_PER_MACRO,
-                        worldX = (x - positionOffset) / MICRO_PER_MACRO,
-                        worldY = (y - positionOffset) / MICRO_PER_MACRO,
-                        worldZ = (z - positionOffset) / MICRO_PER_MACRO;
-                    this.dummy.position.set(worldX, worldY, worldZ);
-                    this.dummy.scale.setScalar(scale * unitScale);
-                    this.dummy.updateMatrix();
-                    this.mesh.setMatrixAt(count, this.dummy.matrix);
-                    this.cellIndices[count] = i;
-                    const color = this.palette[spatial ? Math.min(s - 1, this.palette.length - 1) : s > 1 ? 3 : 0];
+                        worldX = world(x),
+                        worldY = world(y),
+                        worldZ = world(z);
+                    const turn = quarterTurn(x, y, z),
+                        target = macro ? this.macroMesh : this.mesh,
+                        instance = macro ? macroCount : count;
+                    this.place(worldX, worldY, worldZ, unitScale, scale, turn);
+                    target.setMatrixAt(instance, this.dummy.matrix);
+                    (macro ? this.macroIndices : this.cellIndices)[instance] = i;
+                    const shade = shadeIndex(x, y, z),
+                        palette = this.palette;
                     const tone =
-                        (0.82 + 0.14 * y * heightScale + 0.28 * voxelHash(x, y, z)) *
-                        (1 - (BURIED_SHADE * around) / 26) *
+                        (heightTone(y * heightScale) + 0.28 * voxelHash(x, y, z)) *
+                        (1 - (BURIED_SHADE * around) / MAX_NEIGHBOURS) *
                         (decaying ? 0.45 + 0.55 * age : 1);
-                    this.color.setHex(color);
-                    if (s === 1 && mode === "density")
-                        this.color.lerp(this.tmpColor.setHex(FRONT_TINT), clamp(1 - around / 18, 0, 1));
+                    if (spatial)
+                        this.color.setHex(palette.materials[Math.min(s - 1, palette.materials.length - 1)][shade]);
+                    else if (decaying)
+                        // Decay ramp: from the fresh shade just after dying to the old one at the last state.
+                        this.color
+                            .setHex(palette.decayFresh[shade])
+                            .lerp(this.tmpColor.setHex(palette.decayOld[shade]), 1 - age);
+                    else this.color.setHex(palette.live[shade]);
+                    if (mode === "palette") this.color.offsetHSL((voxelHash(y, z, x) - 0.5) * HUE_JITTER, 0, 0);
+                    else if (s === 1 && mode === "density")
+                        this.color.lerp(this.tmpColor.setHex(SCENE.frontTint), clamp(1 - around / 18, 0, 1));
                     else if (s === 1 && mode === "age")
                         this.color.lerp(this.tmpColor.setHex(CELL_NEXT), 1 - Math.min(this.ages[i] / AGE_SPAN, 1));
                     else if (s === 1 && mode === "neighbours")
                         // Blue (isolated) through green to red (packed).
-                        this.color.setHSL(0.66 * (1 - around / 26), 0.7, 0.55);
+                        this.color.setHSL(0.66 * (1 - around / MAX_NEIGHBOURS), 0.7, 0.55);
                     else if (s === 1 && (mode === "radial" || mode === "layer")) {
                         const r = Math.hypot(x - offset, y - offset, z - offset) / MICRO_PER_MACRO;
                         this.color.setHSL(
@@ -419,16 +455,16 @@ export class AutomataRenderer {
                     this.color.multiplyScalar(tone);
                     if (animate && s === 1 && prev[i] !== 1) {
                         const { r, g, b } = this.color;
-                        this.moving.push(count, worldX, worldY, worldZ, 1, unitScale, r, g, b);
+                        this.moving.push(instance, worldX, worldY, worldZ, 1, unitScale, r, g, b, turn);
                         this.color.multiplyScalar(NEWBORN_GLOW);
                     }
-                    this.mesh.setColorAt(count, this.color);
-                    count++;
+                    target.setColorAt(instance, this.color);
+                    if (macro) macroCount++;
+                    else count++;
                     if (decaying) {
-                        this.dummy.scale.setScalar(scale * 1.27 * unitScale);
-                        this.dummy.updateMatrix();
+                        this.place(worldX, worldY, worldZ, unitScale, scale * 1.27);
                         this.decayMesh.setMatrixAt(glowCount, this.dummy.matrix);
-                        this.color.setHex(this.palette[4] ?? 0xffc078).multiplyScalar(0.4 + 0.6 * age);
+                        this.color.setHex(palette.glow).multiplyScalar(0.4 + 0.6 * age);
                         this.decayMesh.setColorAt(glowCount, this.color);
                         glowCount++;
                     }
@@ -443,18 +479,19 @@ export class AutomataRenderer {
                     z = Math.floor(i / (n * n));
                 if (x >= cut) continue;
                 this.cellIndices[count] = -1;
-                this.color.setHex(this.palette[0]).multiplyScalar(0.82 + 0.14 * y * heightScale);
+                this.color.setHex(this.palette.live[shadeIndex(x, y, z)]).multiplyScalar(heightTone(y * heightScale));
                 this.mesh.setColorAt(count, this.color);
                 this.moving.push(
                     count++,
-                    (x - positionOffset) / MICRO_PER_MACRO,
-                    (y - positionOffset) / MICRO_PER_MACRO,
-                    (z - positionOffset) / MICRO_PER_MACRO,
+                    world(x),
+                    world(y),
+                    world(z),
                     0,
                     1 / MICRO_PER_MACRO,
                     0,
                     0,
-                    0
+                    0,
+                    quarterTurn(x, y, z)
                 );
             }
         if (this.moving.length / MOVE > TRANSITION_MAX || this.transitionMs < 30) {
@@ -462,18 +499,16 @@ export class AutomataRenderer {
             for (let k = 0; k < this.moving.length; k += MOVE) {
                 const m = this.moving;
                 if (!m[k + 4]) count--;
-                else this.mesh.setColorAt(m[k], this.color.setRGB(m[k + 6], m[k + 7], m[k + 8]));
+                else this.meshFor(m[k + 5]).setColorAt(m[k], this.color.setRGB(m[k + 6], m[k + 7], m[k + 8]));
             }
             this.moving.length = 0;
         }
         this.transitionAt = now;
         this.mesh.count = count;
+        this.macroMesh.count = macroCount;
         if (this.moving.length) this.animateTransition(now);
-        this.mesh.instanceMatrix.needsUpdate = true;
-        if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
         this.decayMesh.count = glowCount;
-        this.decayMesh.instanceMatrix.needsUpdate = true;
-        if (this.decayMesh.instanceColor) this.decayMesh.instanceColor.needsUpdate = true;
+        flagInstances(this.mesh, this.macroMesh, this.decayMesh);
         this.renderer.shadowMap.needsUpdate = true;
         return macroGroups.count;
     }
@@ -484,7 +519,8 @@ export class AutomataRenderer {
         const radius = this.controls.radius;
         let lod = Math.min(radius > 35 ? 0 : radius > 16 ? 1 : 2, this.maxLod);
         // Big lattices step down a level of detail to stay within the tier's triangle budget.
-        while (lod > 0 && this.mesh.count * this.lodTris[lod] > this.tier.triBudget) lod--;
+        const macroTris = this.macroMesh.count * this.macroTris;
+        while (lod > 0 && macroTris + this.mesh.count * this.lodTris[lod] > this.tier.triBudget) lod--;
         const now = performance.now();
         if (this.moving.length) this.animateTransition(now);
         if (this.fitAt) {
@@ -494,15 +530,14 @@ export class AutomataRenderer {
         }
         if (this.bokeh) {
             // Close-up only: focus on the orbit target, so the near and far cells soften.
-            this.bokeh.enabled = this.depthOfField && radius < Math.max(this.size / MICRO_PER_MACRO, 4) * 1.15;
+            this.bokeh.enabled = this.depthOfField && radius < this.reach() * 1.15;
             (this.bokeh.uniforms as Record<string, THREE.IUniform>).focus.value = radius;
             (this.bokeh.uniforms as Record<string, THREE.IUniform>).aspect.value = this.camera.aspect;
         }
         // Fog scales with the view depth, so any lattice size fades at the back by a similar share.
-        (this.scene.fog as THREE.FogExp2).density = FOG_DEPTH / (radius + Math.max(this.size / MICRO_PER_MACRO, 4));
+        (this.scene.fog as THREE.FogExp2).density = FOG_DEPTH / (radius + this.reach());
         if (lod !== this.activeLod) {
-            this.mesh.geometry = this.lodGeometry[lod];
-            this.decayMesh.geometry = this.lodGeometry[lod];
+            this.mesh.geometry = this.decayMesh.geometry = this.lodGeometry[lod];
             this.activeLod = lod;
             this.renderer.shadowMap.needsUpdate = true;
         }
@@ -530,7 +565,7 @@ export class AutomataRenderer {
     fly(steps: number) {
         this.updateCamera();
         this.camera.getWorldDirection(this.panRight);
-        const reach = Math.max(this.size / MICRO_PER_MACRO, 4);
+        const reach = this.reach();
         this.controls.target
             .addScaledVector(this.panRight, steps * Math.max(1, reach * FLY_SHARE))
             .clampScalar(-reach, reach);
@@ -554,19 +589,19 @@ export class AutomataRenderer {
     pan(dx: number, dy: number) {
         this.updateCamera();
         this.camera.updateMatrixWorld();
-        const height = this.canvas.clientHeight || innerHeight,
+        const height = this.viewHeight(),
             perPixel = (2 * this.controls.radius * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)) / height;
         this.panRight.setFromMatrixColumn(this.camera.matrixWorld, 0);
         this.panUp.setFromMatrixColumn(this.camera.matrixWorld, 1);
         const target = this.controls.target;
         target.addScaledVector(this.panRight, -dx * perPixel).addScaledVector(this.panUp, dy * perPixel);
-        const reach = Math.max(this.size / MICRO_PER_MACRO, 4);
+        const reach = this.reach();
         target.clampScalar(-reach, reach);
     }
 
     /** Move the view by a share of its height in one direction (the on-screen pad's buttons). */
     panStep(direction: "left" | "right" | "up" | "down") {
-        const step = (this.canvas.clientHeight || innerHeight) * PAN_STEP;
+        const step = this.viewHeight() * PAN_STEP;
         const [dx, dy] = { left: [step, 0], right: [-step, 0], up: [0, step], down: [0, -step] }[direction];
         this.pan(dx, dy);
     }
@@ -579,7 +614,7 @@ export class AutomataRenderer {
     /** Resize the drawing buffer within the tier's pixel-ratio cap and budget, and update the camera. */
     resize = () => {
         const w = this.canvas.clientWidth || innerWidth,
-            h = this.canvas.clientHeight || innerHeight;
+            h = this.viewHeight();
         const dpr = Math.max(
             0.5,
             Math.min(devicePixelRatio || 1, this.tier.dprCap, Math.sqrt(this.tier.maxPixels / (w * h)))
@@ -609,6 +644,7 @@ export class AutomataRenderer {
         this.shadowPlane.geometry.dispose();
         this.shadowPlane.material.dispose();
         for (const g of this.lodGeometry) g.dispose();
+        this.macroGeometry.dispose();
     }
 
     /** Animate micro-cell births and deaths; the last frame drops the dying instances. */
@@ -618,19 +654,59 @@ export class AutomataRenderer {
             m = this.moving;
         const glow = 1 + (NEWBORN_GLOW - 1) * (1 - eased);
         for (let k = 0; k < m.length; k += MOVE) {
-            this.dummy.position.set(m[k + 1], m[k + 2], m[k + 3]);
-            this.dummy.scale.setScalar(Math.max((m[k + 4] ? 0.45 + 0.55 * eased : 1 - eased) * m[k + 5], 1e-4));
-            this.dummy.updateMatrix();
-            this.mesh.setMatrixAt(m[k], this.dummy.matrix);
-            if (m[k + 4])
-                this.mesh.setColorAt(m[k], this.color.setRGB(m[k + 6], m[k + 7], m[k + 8]).multiplyScalar(glow));
+            const mesh = this.meshFor(m[k + 5]);
+            this.place(
+                m[k + 1],
+                m[k + 2],
+                m[k + 3],
+                m[k + 5],
+                Math.max(m[k + 4] ? 0.45 + 0.55 * eased : 1 - eased, 1e-4),
+                Math.max(m[k + 9], 0)
+            );
+            mesh.setMatrixAt(m[k], this.dummy.matrix);
+            if (m[k + 4]) mesh.setColorAt(m[k], this.color.setRGB(m[k + 6], m[k + 7], m[k + 8]).multiplyScalar(glow));
         }
-        this.mesh.instanceMatrix.needsUpdate = true;
-        if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+        flagInstances(this.mesh, this.macroMesh);
         if (t < 1) return;
         this.moving.length = 0;
         this.mesh.count = this.liveCount;
         this.renderer.shadowMap.needsUpdate = true;
+    }
+
+    /** Half the lattice edge in world units (at least MIN_REACH): how far panning and flying may go. */
+    private reach() {
+        return Math.max(this.size / MICRO_PER_MACRO, MIN_REACH);
+    }
+
+    /** The canvas height in CSS pixels (the window's before the first layout). */
+    private viewHeight() {
+        return this.canvas.clientHeight || innerHeight;
+    }
+
+    /**
+     * Set the dummy's matrix for a cell whose corner is at (x, y, z) and edge is `unit`, shrunk by
+     * `scale` and turned `turn` quarter turns about y, both about its centre (the cell geometry
+     * spans 0–1 from its corner).
+     */
+    private place(x: number, y: number, z: number, unit: number, scale: number, turn = 0) {
+        const half = (unit * scale) / 2,
+            angle = (turn * Math.PI) / 2,
+            cos = Math.round(Math.cos(angle)),
+            sin = Math.round(Math.sin(angle));
+        // Where the geometry's centre (half, half, half) lands after the turn, moved onto the cell's.
+        this.dummy.position.set(
+            x + unit / 2 - half * (cos + sin),
+            y + unit / 2 - half,
+            z + unit / 2 - half * (cos - sin)
+        );
+        this.dummy.rotation.y = angle;
+        this.dummy.scale.setScalar(unit * scale);
+        this.dummy.updateMatrix();
+    }
+
+    /** The mesh a transition entry belongs to, by its edge: 1 for a macro voxel, ⅓ for a micro voxel. */
+    private meshFor(unit: number) {
+        return unit === 1 ? this.macroMesh : this.mesh;
     }
 
     /** Rebuild the macro-scale floor grid and size the shadow floor to match. */
@@ -639,14 +715,14 @@ export class AutomataRenderer {
         this.floorSize = n;
         const macroSize = n / MICRO_PER_MACRO;
         // Narrow (portrait) views back off so the lattice fits the width too.
-        this.fitRadius = clamp(FIT_PER_CELL * macroSize * Math.max(1, 1.4 / (this.camera.aspect || 1)), 8, 240);
+        this.fitRadius = clamp(FIT_PER_CELL * macroSize * Math.max(1, 1.4 / (this.camera.aspect || 1)), 8, MAX_RADIUS);
         if (first) this.controls.radius = this.fitRadius;
         else this.fitAt = performance.now();
         const cells = Math.ceil(macroSize + 2 * Math.round(macroSize * FLOOR_MARGIN));
         this.scene.remove(this.grid);
         this.grid.geometry.dispose();
         (this.grid.material as THREE.Material).dispose();
-        this.grid = new THREE.GridHelper(cells, cells, 0x2e4960, 0x1c3144);
+        this.grid = new THREE.GridHelper(cells, cells, SCENE.gridCentre, SCENE.gridLines);
         this.grid.position.y = -macroSize / 2 - 0.02;
         this.scene.add(this.grid);
         this.shadowPlane.scale.set(cells, cells, 1);
@@ -698,10 +774,40 @@ export class AutomataRenderer {
         );
         this.updateCamera();
         this.raycaster.setFromCamera(this.pointer, this.camera);
-        const hit = this.raycaster.intersectObject(this.mesh, false)[0];
-        const index =
-            hit?.instanceId !== undefined && hit.instanceId < this.liveCount ? this.cellIndices[hit.instanceId] : -1;
+        const hit = this.raycaster.intersectObjects([this.mesh, this.macroMesh], false)[0];
+        const id = hit?.instanceId,
+            index =
+                id === undefined
+                    ? -1
+                    : hit.object === this.macroMesh
+                      ? this.macroIndices[id]
+                      : id < this.liveCount
+                        ? this.cellIndices[id]
+                        : -1;
         if (index >= 0) this.onCellClick(index);
+    }
+}
+
+/** A voxel's quarter turn about y (0..3), so neighbours don't all share one notch pattern. */
+function quarterTurn(x: number, y: number, z: number) {
+    return Math.floor(voxelHash(z, x, y) * 4);
+}
+
+/** Which of a palette colour's SHADES shades a voxel takes (fixed by its position). */
+function shadeIndex(x: number, y: number, z: number) {
+    return Math.floor(voxelHash(y * 3 + 1, z * 5 + 2, x * 7 + 3) * SHADES);
+}
+
+/** Brightness by height (0 at the floor, 1 at the top), so the lattice reads lighter upward. */
+function heightTone(height: number) {
+    return HEIGHT_BASE + HEIGHT_SHADE * height;
+}
+
+/** Mark instanced meshes' matrices and colours for re-upload. */
+function flagInstances(...meshes: THREE.InstancedMesh[]) {
+    for (const mesh of meshes) {
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
 }
 
@@ -712,9 +818,9 @@ function makeBackdrop() {
     const ctx = canvas.getContext("2d");
     if (ctx) {
         const g = ctx.createRadialGradient(256, 230, 20, 256, 256, 380);
-        g.addColorStop(0, "#17304a");
-        g.addColorStop(0.55, "#0d1c2c");
-        g.addColorStop(1, "#060d16");
+        g.addColorStop(0, cssHex(SCENE.backdropInner));
+        g.addColorStop(0.55, cssHex(SCENE.backdropMid));
+        g.addColorStop(1, cssHex(SCENE.backdropOuter));
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, 512, 512);
     }

@@ -15,6 +15,7 @@
  *
  * See also: renderer.ts, voxel.ts, ../app/app.ts.
  */
+import { MICRO_PER_MACRO } from "../sim/lattice";
 
 export type Tier = "high" | "mobile-high" | "mid" | "low" | "very-low";
 
@@ -53,7 +54,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         bloom: true,
         shadowMap: 2048,
         softShadows: true,
-        sub: 3,
+        sub: MICRO_PER_MACRO,
         triBudget: 8e6,
         premium: true,
     },
@@ -65,7 +66,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         bloom: true,
         shadowMap: 2048,
         softShadows: true,
-        sub: 3,
+        sub: MICRO_PER_MACRO,
         triBudget: 3e6,
         premium: false,
     },
@@ -77,7 +78,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         bloom: true,
         shadowMap: 1024,
         softShadows: true,
-        sub: 3,
+        sub: MICRO_PER_MACRO,
         triBudget: 3e6,
         premium: false,
     },
@@ -89,7 +90,7 @@ export const TIER_SETTINGS: Record<Tier, TierSettings> = {
         bloom: false,
         shadowMap: 1024,
         softShadows: false,
-        sub: 3,
+        sub: MICRO_PER_MACRO,
         triBudget: 1.5e6,
         premium: false,
     },

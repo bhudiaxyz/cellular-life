@@ -4,11 +4,11 @@
  * Purpose
  *   Advance bounded voxel lattices under configurable birth and survival rules.
  *
- * Highlights
- *   - A weakly-held active-cell index limits Life updates to occupied cells and their frontier.
- *
  * Usage
  *   Used by the session, the GPU backend, seed generation and spatial evaluators.
+ *
+ * Highlights
+ *   - A weakly-held active-cell index limits Life updates to occupied cells and their frontier.
  *
  * See also: rules.ts, spatial.ts, seeds.ts.
  */

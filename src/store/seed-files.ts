@@ -13,6 +13,7 @@
  *
  * See also: ../sim/seeds.ts, rule-link.ts, ../app/app.ts.
  */
+import { cssHex, EXPORT_PAGE, SCENE } from "../lib/colors";
 import { PRESETS } from "../sim/rules";
 import { importSeed, type SeedData } from "../sim/seeds";
 import { showMessageDialog } from "../components/message-dialog";
@@ -52,17 +53,18 @@ function standaloneHtml(source: SeedData) {
     const seed = { ...source, ruleConfig: source.ruleConfig ?? preset };
     const safeSeed = JSON.stringify(seed).replace(/</g, "\\u003c");
     const title = escapeHtml(seed.ruleConfig.name);
-    const size = seed.size;
+    const size = seed.size,
+        page = EXPORT_PAGE;
     const html = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cellular Life — standalone seed</title>
 <style>
-body{margin:0;background:#0b1725;color:#e6f0f7;font:14px system-ui;display:grid;place-items:center;min-height:100vh}
-main{width:min(900px,94vw)} canvas{width:100%;height:min(68vh,620px);background:#101f2d;border:1px solid #345;display:block}
-button{background:#173346;color:#dff;border:1px solid #456;padding:10px 16px;border-radius:6px;margin:10px 6px 10px 0}
-small{color:#8ba}h1{font-size:20px}
+body{margin:0;background:${cssHex(SCENE.background)};color:${cssHex(page.text)};font:14px system-ui;display:grid;place-items:center;min-height:100vh}
+main{width:min(900px,94vw)} canvas{width:100%;height:min(68vh,620px);background:${cssHex(page.canvas)};border:1px solid ${cssHex(page.border)};display:block}
+button{background:${cssHex(page.button)};color:${cssHex(page.buttonText)};border:1px solid ${cssHex(page.buttonBorder)};padding:10px 16px;border-radius:6px;margin:10px 6px 10px 0}
+small{color:${cssHex(page.muted)}}h1{font-size:20px}
 </style>
 <main>
 <h1>Cellular Life · ${title}</h1>
@@ -75,7 +77,7 @@ small{color:#8ba}h1{font-size:20px}
 const seed=${safeSeed};
 let cells=Uint8Array.from(seed.cells),gen=0,timer=0;
 const n=seed.size,rule=seed.ruleConfig,canvas=document.querySelector('#view'),ctx=canvas.getContext('2d');
-function draw(){ctx.clearRect(0,0,900,620);let count=0;const scale=Math.min(13,520/n),ox=450,oy=300;for(let z=0;z<n;z++)for(let y=0;y<n;y++)for(let x=0;x<n;x++){const s=cells[x+n*(y+n*z)];if(!s)continue;count++;const px=ox+(x-z)*scale*.72,py=oy+(x+z)*scale*.36-y*scale*.72;ctx.fillStyle=s>1?'#d7a85b':'hsl('+(145+(x*7+y*3+z*11)%70)+' 65% 65%)';ctx.fillRect(px,py,scale*.68,scale*.68)}document.querySelector('#info').textContent='Generation '+gen+' · '+count+' occupied cells'}
+function draw(){ctx.clearRect(0,0,900,620);let count=0;const scale=Math.min(13,520/n),ox=450,oy=300;for(let z=0;z<n;z++)for(let y=0;y<n;y++)for(let x=0;x<n;x++){const s=cells[x+n*(y+n*z)];if(!s)continue;count++;const px=ox+(x-z)*scale*.72,py=oy+(x+z)*scale*.36-y*scale*.72;ctx.fillStyle=s>1?'${cssHex(page.decay)}':'hsl('+(145+(x*7+y*3+z*11)%70)+' 65% 65%)';ctx.fillRect(px,py,scale*.68,scale*.68)}document.querySelector('#info').textContent='Generation '+gen+' · '+count+' occupied cells'}
 function step(){const out=new Uint8Array(cells.length),b=new Set(rule.birth),s=new Set(rule.survive);for(let z=0;z<n;z++)for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=x+n*(y+n*z),v=cells[i];if(v>2){out[i]=v-1;continue}if(v===2)continue;let c=0;for(let dz=-1;dz<=1;dz++)for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!(dx||dy||dz)||(seed.neighbourhood==='von-neumann'&&Math.abs(dx)+Math.abs(dy)+Math.abs(dz)!==1))continue;let X=x+dx,Y=y+dy,Z=z+dz;if(seed.boundary==='wrap'){X=(X+n)%n;Y=(Y+n)%n;Z=(Z+n)%n}if(X>=0&&Y>=0&&Z>=0&&X<n&&Y<n&&Z<n&&cells[X+n*(Y+n*Z)]===1)c++}out[i]=v===1?(s.has(c)?1:(rule.states>2?rule.states-1:0)):(b.has(c)?1:0)}cells=out;gen++;draw()}
 document.querySelector('#step').onclick=step;
 document.querySelector('#run').onclick=e=>{if(timer){clearInterval(timer);timer=0;e.target.textContent='Run'}else{timer=setInterval(step,140);e.target.textContent='Pause'}};

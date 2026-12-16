@@ -16,6 +16,7 @@
 import { requireElement } from "../components/dom";
 import { CELL, CELL_NEXT, cssHex, shadeHex } from "../lib/colors";
 import { voxelHash } from "../render/voxel";
+import { MICRO_PER_MACRO } from "../sim/lattice";
 
 const STEPS = [
     "Preparing the voxel renderer",
@@ -74,7 +75,7 @@ const FLOOR_HI = 0.3,
 /** A live cell's cube edge as a share of the lattice pitch: the gaps show it's a lattice of cells. */
 const FILL = 0.8;
 /** Micro voxels per cube edge: each face is TILES × TILES micro tiles, each its own shade. */
-const TILES = 3;
+const TILES = MICRO_PER_MACRO;
 /** Cube half-width, half-height of a top face, and side depth (SVG units); the lattice's origin. */
 const W = 14,
     S = W / 2,

@@ -10,18 +10,29 @@
  * Highlights
  *   - Cells stay out, so links stay short; the receiver's seed pattern regrows them.
  *   - Everything decoded is validated: a preset name must match a preset exactly, counts are
- *     clamped to 0–26, states to 2–16 and the size to the slider's 12–64 in steps of 4.
+ *     limited to valid neighbour counts, states to the rule range and the size to the slider's
+ *     range and step (sim/rules.ts, sim/lattice.ts).
  *
  * See also: seed-files.ts, ../sim/rules.ts, ../app/app.ts.
  */
-import { clamp } from "../lib/math";
-import { PRESETS, type Neighbourhood, type Rule } from "../sim/rules";
+import {
+    clampStates,
+    copyRule,
+    CUSTOM_RULE,
+    parseCounts,
+    PRESETS,
+    toNeighbourhood,
+    type Boundary,
+    type Neighbourhood,
+    type Rule,
+} from "../sim/rules";
+import { snapLattice } from "../sim/lattice";
 
 /** The rule settings a shareable link carries; cells stay out so links stay short. */
 export interface RuleLink {
     rule: Rule;
     neighbourhood: Neighbourhood;
-    boundary: "dead" | "wrap";
+    boundary: Boundary;
     size: number;
 }
 
@@ -41,33 +52,21 @@ export function encodeRuleLink(link: RuleLink): string {
 /** Decode and validate a URL hash from encodeRuleLink; null when it holds no rule. */
 export function decodeRuleLink(hash: string): RuleLink | null {
     const params = new URLSearchParams(hash.replace(/^#/, ""));
-    /** Parse a comma list into unique, sorted neighbour counts in 0–26. */
-    const counts = (key: string) =>
-        [...new Set((params.get(key) ?? "").split(",").filter(Boolean).map(Number))]
-            .filter((count) => Number.isInteger(count) && count >= 0 && count <= 26)
-            .sort((a, b) => a - b);
     const preset = PRESETS.find((candidate) => !candidate.user && candidate.name === params.get("p"));
     if (!preset && !params.has("b") && !params.has("s")) return null;
     const rule: Rule = preset
-        ? { ...preset, birth: [...preset.birth], survive: [...preset.survive] }
+        ? copyRule(preset)
         : {
-              name: "Custom",
-              birth: counts("b"),
-              survive: counts("s"),
-              states: clamp(Math.round(Number(params.get("c")) || 2), 2, 16),
+              name: CUSTOM_RULE,
+              birth: parseCounts(params.get("b") ?? ""),
+              survive: parseCounts(params.get("s") ?? ""),
+              states: clampStates(params.get("c")),
               description: "Shared custom rule.",
           };
-    const size = Number(params.get("size"));
     return {
         rule,
-        neighbourhood:
-            params.get("n") === "von-neumann"
-                ? "von-neumann"
-                : params.get("n") === "moore"
-                  ? "moore"
-                  : (preset?.neighbourhood ?? "moore"),
+        neighbourhood: toNeighbourhood(params.get("n"), preset?.neighbourhood),
         boundary: params.get("e") === "wrap" ? "wrap" : "dead",
-        // The size slider's range and step: 12–64 in steps of 4.
-        size: Number.isFinite(size) && size > 0 ? clamp(Math.round(size / 4) * 4, 12, 64) : 36,
+        size: snapLattice(Number(params.get("size"))),
     };
 }

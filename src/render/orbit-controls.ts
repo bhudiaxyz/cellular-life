@@ -28,10 +28,11 @@ export interface OrbitState {
 /** The orbit's polar limits: the camera never reaches straight above or below the target. */
 export const MIN_PHI = 0.12,
     MAX_PHI = Math.PI - MIN_PHI;
+/** Zoom limits: the closest and farthest orbit distances. */
+export const MIN_RADIUS = 2,
+    MAX_RADIUS = 240;
 const DRAG_THRESHOLD = 4,
     ORBIT_SENSITIVITY = 0.006,
-    MIN_RADIUS = 2,
-    MAX_RADIUS = 240,
     ZOOM_SENSITIVITY = 0.001;
 
 export class OrbitControls {

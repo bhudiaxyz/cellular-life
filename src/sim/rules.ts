@@ -4,16 +4,45 @@
  * Purpose
  *   Own the types and named presets shared by the cellular automata engine and UI.
  *
- * Highlights
- *   - Contains data only; simulation and rendering modules depend on it without cycles.
- *
  * Usage
  *   Imported directly by the simulation, session and setup panel.
  *
+ * Highlights
+ *   - Presets plus the rule limits (neighbour counts, state counts) and the validation every
+ *     input path shares (panel, share link, stored presets); no DOM, so any layer can use it.
+ *
  * See also: life.ts, rule-language.ts.
  */
+import { clamp } from "../lib/math";
 
 export type Neighbourhood = "moore" | "von-neumann";
+
+/** Most neighbours a cell can count (the 26 of the Moore neighbourhood). */
+export const MAX_NEIGHBOURS = 26;
+
+/** Cell states a rule may use: 2 is plain Life; more add refractory decay states. */
+export const MIN_STATES = 2,
+    MAX_STATES = 16;
+
+/** Whether a value is a valid birth / survival neighbour count (an integer 0..MAX_NEIGHBOURS). */
+export function isNeighbourCount(value: unknown): value is number {
+    return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_NEIGHBOURS;
+}
+
+/** Neighbour counts as a sorted list without repeats. */
+export function sortedCounts(counts: Iterable<number>): number[] {
+    return [...new Set(counts)].sort((a, b) => a - b);
+}
+
+/** Parse a comma- or space-separated list (user input, a link), keeping only valid neighbour counts. */
+export function parseCounts(text: string): number[] {
+    return sortedCounts(text.split(/[ ,]+/).filter(Boolean).map(Number).filter(isNeighbourCount));
+}
+
+/** A state count from untrusted input: a whole number in MIN_STATES..MAX_STATES (MIN_STATES if not a number). */
+export function clampStates(value: unknown): number {
+    return clamp(Math.round(Number(value)) || MIN_STATES, MIN_STATES, MAX_STATES);
+}
 
 export interface Rule {
     name: string;
@@ -172,11 +201,37 @@ export function removePreset(name: string): boolean {
 
 export type NeighbourOffset = [number, number, number];
 
+/** Lattice edges: cells beyond them are dead, or the lattice wraps around (a torus). */
+export type Boundary = "dead" | "wrap";
+
+/** The name of a rule typed in by hand (or shared by its counts) rather than a preset. */
+export const CUSTOM_RULE = "Custom";
+
+/** Copy a rule and its count lists, so editing it never changes a shared preset. */
+export function copyRule(rule: Rule): Rule {
+    return { ...rule, birth: [...rule.birth], survive: [...rule.survive] };
+}
+
+/** A neighbourhood from untrusted input; `fallback` when it names neither. */
+export function toNeighbourhood(value: unknown, fallback: Neighbourhood = "moore"): Neighbourhood {
+    return value === "von-neumann" || value === "moore" ? value : fallback;
+}
+
+/** Whether a value is a custom-mask offset: three integers in -1..1, not all zero. */
+export function isNeighbourOffset(value: unknown): value is NeighbourOffset {
+    return (
+        Array.isArray(value) &&
+        value.length === 3 &&
+        value.every((v) => Number.isInteger(v) && v >= -1 && v <= 1) &&
+        value.some((v) => v !== 0)
+    );
+}
+
 export interface EngineConfig {
     size: number;
     rule: Rule;
     neighbourhood: Neighbourhood;
-    boundary: "dead" | "wrap";
+    boundary: Boundary;
     ruleSets?: Rule[];
     combine?: "union" | "intersection";
     neighbourMask?: NeighbourOffset[];

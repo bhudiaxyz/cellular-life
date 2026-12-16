@@ -14,9 +14,19 @@
  *
  * See also: ../state/simulation-session.ts, ../app/app.ts, ../../index.html.
  */
-import { PRESETS, type Neighbourhood, type NeighbourOffset, type Rule } from "../sim/rules";
+import {
+    CUSTOM_RULE,
+    isNeighbourOffset,
+    PRESETS,
+    toNeighbourhood,
+    type Boundary,
+    type Neighbourhood,
+    type NeighbourOffset,
+    type Rule,
+} from "../sim/rules";
 import { EXAMPLE_PROGRAM } from "../sim/rule-language";
-import { MICRO_PER_MACRO, type SeedData, type SeedKind } from "../sim/seeds";
+import { isSeedKind, type SeedData, type SeedKind } from "../sim/seeds";
+import { MACRO_CELLS, MICRO_PER_MACRO } from "../sim/lattice";
 import { canFullscreen, toggleFullscreen, requireElement } from "../components/dom";
 import { showMessageDialog } from "../components/message-dialog";
 import type { AutomataRenderer, ColorMode } from "../render/renderer";
@@ -34,7 +44,7 @@ export interface ControlActions {
     setCustomRule(birth: string, survive: string, states: string): void;
     setSimulationMode(mode: "life" | "spatial"): void;
     setNeighbourhood(neighbourhood: Neighbourhood): void;
-    setBoundary(boundary: "dead" | "wrap"): void;
+    setBoundary(boundary: Boundary): void;
     setCombine(combine: "union" | "intersection"): void;
     setExtraRules(names: string[]): void;
     setMaskName(name: string): void;
@@ -54,18 +64,9 @@ export interface ControlActions {
     onKeydown(event: KeyboardEvent): void;
 }
 
-/** Check that a parsed offset is a non-zero three-dimensional neighbor. */
-function isNeighbourOffset(values: number[]): values is NeighbourOffset {
-    return (
-        values.length === 3 &&
-        values.every((value) => Number.isInteger(value) && value >= -1 && value <= 1) &&
-        values.some((value) => value !== 0)
-    );
-}
-
-/** Narrow a select value to one of the supported seed generators. */
-function isSeedKind(value: string): value is SeedKind {
-    return ["random", "sphere", "shell", "noise", "cross", "sand", "water", "box", "macro-clusters"].includes(value);
+/** The size slider label: the micro-lattice edge and the most macro voxels along it. */
+function sizeText(size: number) {
+    return `${size}³ micro · up to ${Math.floor(size / MICRO_PER_MACRO)}³ macro`;
 }
 
 /** Narrow a pan button's data-pan value to a supported direction. */
@@ -99,7 +100,7 @@ export function bindControls(actions: ControlActions): () => void {
             "change",
             () => {
                 actions.setCustomRule(birth.value, survive.value, states.value);
-                rule.value = "Custom";
+                rule.value = CUSTOM_RULE;
             },
             { signal }
         )
@@ -123,10 +124,7 @@ export function bindControls(actions: ControlActions): () => void {
     );
     requireElement<HTMLSelectElement>("#neighbourhood").addEventListener(
         "change",
-        (event) =>
-            actions.setNeighbourhood(
-                (event.currentTarget as HTMLSelectElement).value === "von-neumann" ? "von-neumann" : "moore"
-            ),
+        (event) => actions.setNeighbourhood(toNeighbourhood((event.currentTarget as HTMLSelectElement).value)),
         { signal }
     );
     requireElement<HTMLSelectElement>("#boundary").addEventListener(
@@ -163,7 +161,7 @@ export function bindControls(actions: ControlActions): () => void {
             const raw = (event.currentTarget as HTMLTextAreaElement).value;
             const offsets = raw
                 .split(";")
-                .map((part) => part.split(",").map(Number))
+                .map((part): unknown => part.split(",").map(Number))
                 .filter(isNeighbourOffset);
             const unique = Array.from(new Map(offsets.map((offset) => [offset.join(","), offset] as const)).values());
             actions.setCustomMask(unique);
@@ -184,12 +182,7 @@ export function bindControls(actions: ControlActions): () => void {
 
     const size = requireElement<HTMLInputElement>("#size"),
         sizeLabel = requireElement<HTMLElement>("#size-label");
-    size.addEventListener(
-        "input",
-        () =>
-            (sizeLabel.textContent = `${size.value}³ micro · up to ${Math.floor(Number(size.value) / MICRO_PER_MACRO)}³ macro`),
-        { signal }
-    );
+    size.addEventListener("input", () => (sizeLabel.textContent = sizeText(Number(size.value))), { signal });
     size.addEventListener("change", () => actions.setSize(Number(size.value)), { signal });
     const speed = requireElement<HTMLInputElement>("#speed"),
         speedLabel = requireElement<HTMLElement>("#speed-label");
@@ -323,11 +316,11 @@ export class SimulationView {
             state.simulationMode === "spatial",
             state.generation
         );
-        const individualMicroCount = stats.occupied - macroCount * MICRO_PER_MACRO ** 3;
+        const individualMicroCount = stats.occupied - macroCount * MACRO_CELLS;
         requireElement<HTMLElement>("#alive").textContent = stats.occupied.toLocaleString();
         requireElement<HTMLElement>("#voxel-counts").textContent =
             `Full lattice: ${macroCount.toLocaleString()} macro voxels ` +
-            `(${(macroCount * MICRO_PER_MACRO ** 3).toLocaleString()} microvoxels) · ` +
+            `(${(macroCount * MACRO_CELLS).toLocaleString()} microvoxels) · ` +
             `${individualMicroCount.toLocaleString()} individual microvoxels.`;
         requireElement<HTMLElement>("#generation").textContent = String(state.generation);
         requireElement<HTMLElement>("#status").textContent = state.running
@@ -359,7 +352,7 @@ export class SimulationView {
     setRule(rule: Rule) {
         const selector = requireElement<HTMLSelectElement>("#rule");
         const preset = PRESETS.find((candidate) => candidate.name === rule.name);
-        selector.value = preset ? rule.name : "Custom";
+        selector.value = preset ? rule.name : CUSTOM_RULE;
         requireElement<HTMLButtonElement>("#delete-preset").disabled = !preset?.user;
         requireElement<HTMLInputElement>("#birth").value = rule.birth.join(",");
         requireElement<HTMLInputElement>("#survive").value = rule.survive.join(",");
@@ -369,8 +362,7 @@ export class SimulationView {
     /** Update the micro-lattice input and its visual macro-scale label. */
     setSize(size: number) {
         requireElement<HTMLInputElement>("#size").value = String(size);
-        requireElement<HTMLElement>("#size-label").textContent =
-            `${size}³ micro · up to ${Math.floor(size / MICRO_PER_MACRO)}³ macro`;
+        requireElement<HTMLElement>("#size-label").textContent = sizeText(size);
     }
 
     /** List a user preset in the rule and rule-stack selectors (before Custom), once. */
@@ -383,7 +375,7 @@ export class SimulationView {
             const option = document.createElement("option");
             option.value = name;
             option.textContent = `★ ${name}`;
-            const custom = Array.from(select.options).find((candidate) => candidate.value === "Custom");
+            const custom = Array.from(select.options).find((candidate) => candidate.value === CUSTOM_RULE);
             select.insertBefore(option, custom ?? null);
         }
     }

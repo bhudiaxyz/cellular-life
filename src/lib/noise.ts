@@ -5,11 +5,11 @@
  *   Deterministic noise: the same seed always gives the same values, so procedural patterns are
  *   stable across runs and machines.
  *
- * Highlights
- *   - Pure (only math.ts): usable by any layer and the Node checks.
- *
  * Usage
  *   Available to deterministic procedural features; the current automata app does not import it.
+ *
+ * Highlights
+ *   - Pure (only math.ts): usable by any layer and the Node checks.
  *
  * See also: math.ts.
  */

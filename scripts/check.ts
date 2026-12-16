@@ -2,24 +2,33 @@
  * check — deterministic headless checks for the cellular automata app. `npm run check`.
  *
  * Purpose
- *   Exercise the pure simulation, rule, seed, session and GPU-tier modules without a browser.
+ *   Exercise the pure simulation, rule, seed, session, store, macro-grouping and GPU-tier modules
+ *   without a browser.
+ *
+ * Usage
+ *   `npm run check`; exits non-zero if any assertion fails.
+ *
+ * Highlights
+ *   - Each `ok` block is a self-contained, deterministic scenario with a one-line description.
  *
  * See also: src/sim/, src/state/, scripts/ts-resolve.mjs.
  */
 import { ChunkedVoxelWorld, tickChunkedWorld } from "../src/sim/world.ts";
 import { step, index3, generationChange } from "../src/sim/life.ts";
 import { stepSpatial } from "../src/sim/spatial.ts";
-import { makeSeed, importSeed, MICRO_PER_MACRO } from "../src/sim/seeds.ts";
+import { makeSeed, importSeed, DEFAULT_DENSITY } from "../src/sim/seeds.ts";
+import { DEFAULT_LATTICE, MACRO_CELLS, MAX_LATTICE, MICRO_PER_MACRO } from "../src/sim/lattice.ts";
 import { stepProgram } from "../src/sim/advanced-spatial.ts";
 import { parseRuleProgram, EXAMPLE_PROGRAM, toLifeRule } from "../src/sim/rule-language.ts";
 import { MATERIAL_ID } from "../src/sim/reactions.ts";
 import { lifeStep, LIFE_N, PULSAR } from "../src/features/splash.ts";
 import { SimulationSession } from "../src/state/simulation-session.ts";
 import { classifyGpu, TIER_SETTINGS } from "../src/render/tier.ts";
-import { PRESETS } from "../src/sim/rules.ts";
+import { MAX_STATES, PRESETS } from "../src/sim/rules.ts";
 import { decodeRuleLink, encodeRuleLink } from "../src/store/rule-link.ts";
 import { parseUserPresets } from "../src/store/user-presets.ts";
-import { findMacroVoxelGroups } from "../src/render/voxel-scale.ts";
+import { findMacroVoxelGroups } from "../src/render/voxel.ts";
+import { getPalette, SHADES } from "../src/render/palettes.ts";
 
 let failed = 0;
 
@@ -46,7 +55,7 @@ ok(
 
 // Seed generation and import validation.
 ok(same(makeSeed(8, "random", 0.3, 42), makeSeed(8, "random", 0.3, 42)), "seed: a fixed seed is deterministic");
-const seed = makeSeed(8, "sphere", 0.22, 42);
+const seed = makeSeed(8, "sphere", DEFAULT_DENSITY, 42);
 ok(
     importSeed({ version: 1, size: 8, cells: Array.from(seed), rule: "Amoeba" }).cells.length === 8 ** 3,
     "seed: valid export imports"
@@ -68,7 +77,7 @@ ok(invalidSeedRejected, "seed: invalid cell states are rejected");
         for (let y = 0; y < MICRO_PER_MACRO; y++)
             for (let x = 0; x < MICRO_PER_MACRO; x++) cells[index3(x, y, z, size)] = 1;
     const full = findMacroVoxelGroups(cells, size);
-    ok(full.count === 1 && count(full.members, 1) === MICRO_PER_MACRO ** 3, "voxels: full uniform micro block groups");
+    ok(full.count === 1 && count(full.members, 1) === MACRO_CELLS, "voxels: full uniform micro block groups");
     cells[index3(1, 1, 1, size)] = 0;
     ok(findMacroVoxelGroups(cells, size).count === 0, "voxels: partial block remains micro");
     cells[index3(1, 1, 1, size)] = 2;
@@ -89,14 +98,29 @@ ok(invalidSeedRejected, "seed: invalid cell states are rejected");
     );
 }
 
+// Every palette role comes in SHADES distinct shades, so masses of one state don't render flat;
+// unknown names fall back to Automata.
+{
+    const palette = getPalette("Automata"),
+        roles = [palette.live, palette.decayFresh, palette.decayOld, ...palette.materials];
+    ok(
+        palette.materials.length === 8 &&
+            roles.every((shades) => shades.length === SHADES && new Set(shades).size === SHADES) &&
+            JSON.stringify(getPalette("No such palette")) === JSON.stringify(palette),
+        "palettes: each role has distinct shades and unknown names fall back"
+    );
+}
+
 // The macro-cluster seed supplies complete renderable cores plus independently represented fringe
 // microvoxels without changing the simulation lattice.
 {
-    const seed = makeSeed(36, "macro-clusters", 0.22, 42),
-        groups = findMacroVoxelGroups(seed, 36),
-        individual = count(seed, 1) - groups.count * MICRO_PER_MACRO ** 3;
+    const seed = makeSeed(DEFAULT_LATTICE, "macro-clusters", DEFAULT_DENSITY, 42),
+        groups = findMacroVoxelGroups(seed, DEFAULT_LATTICE),
+        individual = count(seed, 1) - groups.count * MACRO_CELLS;
     ok(
-        same(seed, makeSeed(36, "macro-clusters", 0.22, 42)) && groups.count > 0 && individual > 0,
+        same(seed, makeSeed(DEFAULT_LATTICE, "macro-clusters", DEFAULT_DENSITY, 42)) &&
+            groups.count > 0 &&
+            individual > 0,
         "seed: macro clusters are deterministic and include full cores with micro attachments"
     );
 }
@@ -209,7 +233,7 @@ ok(
         renderer: "ANGLE (Intel, Intel(R) Arc(TM) Pro 140T GPU (32GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
         mobile: false,
         cores: 16,
-    }) === "high" && TIER_SETTINGS.low.sub === 3,
+    }) === "high" && TIER_SETTINGS.low.sub === MICRO_PER_MACRO,
     "tier: integrated Arc laptops are high, and micro voxels survive below very-low"
 );
 ok(
@@ -299,8 +323,8 @@ ok(
         custom?.rule.name === "Custom" &&
             custom.rule.birth.join() === "3" &&
             custom.rule.survive.join() === "2" &&
-            custom.rule.states === 16 &&
-            custom.size === 64 &&
+            custom.rule.states === MAX_STATES &&
+            custom.size === MAX_LATTICE &&
             custom.neighbourhood === "moore" &&
             custom.boundary === "dead",
         "link: custom counts, states, size and options are clamped"

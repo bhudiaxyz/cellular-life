@@ -2,68 +2,80 @@
  * Material palettes for the automata renderer.
  *
  * Purpose
- *   Map automaton states to the project's biome and material colours.
+ *   Map automaton states to their material colours (lib/colors.ts), each in several shades.
  *
  * Usage
  *   Called by AutomataRenderer when it initializes or changes the active palette.
  *
  * Highlights
- *   - Material order matches the state indices used by the spatial renderer.
+ *   - A palette (lib/colors.ts MATERIAL_PALETTES) is one colour per spatial material; Life mode takes
+ *     its roles from them: live cells from life, the decay ramp from stone to ash, the decay halo
+ *     from fire.
+ *   - Every colour is expanded into SHADES distinct shades (darker / warmer to lighter / cooler);
+ *     each voxel picks one by its position, so a mass of one state never reads as flat.
  *
- * See also: renderer.ts, ../lib/colors.ts.
+ * See also: renderer.ts, ../lib/colors.ts (the palette colours), ../sim/reactions.ts.
  */
 import * as THREE from "three";
-import { EMBER, GREYSTONE, ICE, LEAF, SANDSTONE, BIOME_PALETTES } from "../lib/colors";
+import { MATERIAL_PALETTES, type MaterialColours } from "../lib/colors";
+import { MATERIAL_ID, type Material } from "../sim/reactions";
 
-const meadow = BIOME_PALETTES.meadow,
-    dunes = BIOME_PALETTES.dunes,
-    frost = BIOME_PALETTES.frost,
-    ember = BIOME_PALETTES.ember;
+/** The materials in MATERIAL_ID order from life (id 1), so materials[id - 1] is that material. */
+const MATERIALS = (Object.keys(MATERIAL_ID) as Material[])
+    .filter((name): name is keyof MaterialColours => name !== "air")
+    .sort((a, b) => MATERIAL_ID[a] - MATERIAL_ID[b]);
 
-export type Palette = [
-    life: number,
-    sand: number,
-    water: number,
-    stone: number,
-    algae: number,
-    crystal: number,
-    fire: number,
-    ash: number,
+/** Shades each palette colour is expanded into. */
+export const SHADES = 4;
+
+/**
+ * Shade offsets (hue, saturation, lightness), darkest first: a slight hue turn with each step
+ * keeps the shades of one material distinct rather than only lighter or darker.
+ */
+const SHADE_STEPS: [number, number, number][] = [
+    [-0.018, 0.06, -0.1],
+    [0.006, 0.02, -0.035],
+    [-0.008, -0.01, 0.035],
+    [0.02, -0.05, 0.1],
 ];
 
-const PALETTES: Record<string, Palette> = {
-    Automata: [LEAF, SANDSTONE, 0x38bde8, GREYSTONE, 0x3a7f45, ICE, EMBER, 0x3b3732],
-    Meadow: [meadow.low, meadow.sand, meadow.sea, meadow.rock, 0x75b86c, ICE, EMBER, 0x4b5143],
-    Ocean: [0x69c6a5, 0xb5e8ff, 0x2476c5, 0x435b71, 0x73e0e8, 0xa3f4ff, 0xff8b54, 0x344657],
-    Dunes: [dunes.low, dunes.sand, dunes.sea, dunes.rock, 0x9aa75d, 0xe8d39b, 0xe66d35, 0x514339],
-    Ember: [0x8eaf70, ember.sand, ember.sea, ember.rock, 0x5a5a2a, 0xffe08a, 0xff552e, 0x221a1a],
-    Frost: [0x7fb8a2, frost.sand, frost.sea, frost.rock, 0x6b9f82, ICE, 0xff8c72, 0x35404c],
-    Spectrum: [0x7ce7d3, 0xffb86b, 0x79a9ff, 0x586273, 0x70d6a3, 0xf7e77d, 0xff695e, 0x3f4355],
-    Monochrome: [0xf4f4f4, 0xbfc7d5, 0x8993a5, 0x586273, 0xa8b4aa, 0xe0e7ef, 0x777777, 0x3d424b],
-};
+/** Saturation and lightness added to every palette colour, so materials read vividly. */
+const VIVID_SATURATION = 0.1,
+    VIVID_LIGHTNESS = 0.02;
 
-/** Increase saturation and brightness consistently across a palette's materials. */
-function vividPalette(palette: Palette): Palette {
-    /** Return a vivid copy of one material color. */
-    const vivid = (hex: number) => new THREE.Color(hex).offsetHSL(0, 0.1, 0.02).getHex();
-    return [
-        vivid(palette[0]),
-        vivid(palette[1]),
-        vivid(palette[2]),
-        vivid(palette[3]),
-        vivid(palette[4]),
-        vivid(palette[5]),
-        vivid(palette[6]),
-        vivid(palette[7]),
-    ];
+/** A palette resolved for rendering: each role is SHADES shades. */
+export interface Palette {
+    /** Spatial matter, indexed by MATERIAL_ID - 1 (life … ash). */
+    materials: number[][];
+    /** Life mode: live cells. */
+    live: number[];
+    /** Life mode decay ramp: the first (just died) and the last decay state. */
+    decayFresh: number[];
+    decayOld: number[];
+    /** The additive halo over decaying cells. */
+    glow: number;
 }
 
-/** Return a vivid named palette, falling back to Automata for unknown names. */
+/** A colour made vivid, then expanded into its SHADES shades. */
+function shades(hex: number): number[] {
+    const base = new THREE.Color(hex).offsetHSL(0, VIVID_SATURATION, VIVID_LIGHTNESS);
+    return SHADE_STEPS.map(([h, s, l]) => base.clone().offsetHSL(h, s, l).getHex());
+}
+
+/** Return a named palette resolved into shades, falling back to Automata for unknown names. */
 export function getPalette(name: string): Palette {
-    return vividPalette(PALETTES[name] ?? PALETTES["Automata"]);
+    const colours = MATERIAL_PALETTES[name] ?? MATERIAL_PALETTES.Automata;
+    const materials = MATERIALS.map((material) => shades(colours[material]));
+    return {
+        materials,
+        live: materials[MATERIAL_ID.life - 1],
+        decayFresh: materials[MATERIAL_ID.stone - 1],
+        decayOld: materials[MATERIAL_ID.ash - 1],
+        glow: shades(colours.fire)[1],
+    };
 }
 
 /** List the palette names available to the renderer. */
 export function getPaletteNames(): string[] {
-    return Object.keys(PALETTES);
+    return Object.keys(MATERIAL_PALETTES);
 }
