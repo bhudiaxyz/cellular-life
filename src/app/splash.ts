@@ -6,7 +6,7 @@
  *   oscillator (PULSAR under B5/S45) rendered as isometric macro and micro voxels.
  *
  * Usage
- *   app.ts creates the BootScreen and calls drawEmblem() once; scripts/check.ts covers lifeStep.
+ *   app.ts creates the BootScreen and calls drawEmblem() once; scripts/check.ts checks the emblem's period.
  *
  * Highlights
  *   - The oscillator returns to its seed after two generations, so the emblem loops seamlessly.
@@ -17,6 +17,8 @@ import { requireElement } from "../components/dom";
 import { CELL, CELL_NEXT, cssHex, shadeHex } from "../lib/colors";
 import { voxelHash } from "../render/voxel";
 import { MICRO_PER_MACRO } from "../sim/lattice";
+import { step } from "../sim/life";
+import type { EngineConfig } from "../sim/rules";
 
 const STEPS = [
     "Preparing the voxel renderer",
@@ -108,7 +110,7 @@ function face(c: number, o: P, e1: P, e2: P, seed: number) {
 
 /** Fills host with the emblem: the lattice floor, then both generations of the oscillator. */
 export function drawEmblem(host: HTMLElement) {
-    const gens = [PULSAR, lifeStep(PULSAR, LIFE_N)];
+    const gens = [PULSAR, step(PULSAR, EMBLEM)];
 
     /** Project lattice coordinates into the emblem's isometric SVG plane. */
     const at = (x: number, y: number, z: number): P => [OX + (x - y) * W, OY + (x + y) * S - z * D];
@@ -148,33 +150,16 @@ export function drawEmblem(host: HTMLElement) {
     host.innerHTML = `<svg viewBox="0 0 180 190" shape-rendering="crispEdges"><g class="floor">${floor}</g><g class="cells">${cells}</g></svg>`;
 }
 
-/** Neighbour counts that give birth to a dead cell and keep a live one alive. */
-export const BIRTH = [5],
-    SURVIVE = [4, 5];
 /** The emblem's lattice edge, in cells. */
 export const LIFE_N = 6;
 
-/** The next generation of an n³ lattice (index x + n·(y + n·z), 1 = alive). */
-export function lifeStep(cells: Uint8Array, n: number) {
-    const out = new Uint8Array(n * n * n);
-    for (let z = 0; z < n; z++)
-        for (let y = 0; y < n; y++)
-            for (let x = 0; x < n; x++) {
-                let k = 0;
-                for (let dz = -1; dz <= 1; dz++)
-                    for (let dy = -1; dy <= 1; dy++)
-                        for (let dx = -1; dx <= 1; dx++) {
-                            const X = x + dx,
-                                Y = y + dy,
-                                Z = z + dz;
-                            if ((dx || dy || dz) && X >= 0 && Y >= 0 && Z >= 0 && X < n && Y < n && Z < n)
-                                k += cells[X + n * (Y + n * Z)];
-                        }
-                const i = x + n * (y + n * z);
-                out[i] = +(cells[i] ? SURVIVE : BIRTH).includes(k);
-            }
-    return out;
-}
+/** The emblem's automaton: B5/S45, Moore neighbourhood, dead outside. */
+export const EMBLEM: EngineConfig = {
+    size: LIFE_N,
+    rule: { name: "Emblem", birth: [5], survive: [4, 5], states: 2, description: "The splash pulsar." },
+    neighbourhood: "moore",
+    boundary: "dead",
+};
 
 /** The oscillator's seed: cells of the inner 4³ box with exactly one coordinate on its faces. */
 export const PULSAR = new Uint8Array(LIFE_N ** 3).map((_, i) => {

@@ -13,7 +13,7 @@
  *     (help-dialog, setup, …) are in index.html.
  *   - store/seed-files.ts sits below ui/ and keeps its own literals for the export / import buttons.
  *
- * See also: world-controls.ts, top-bar.ts, stage.ts, ../app/setup-panel.ts, ../../index.html.
+ * See also: world-controls.ts, top-bar.ts, stage-controls.ts, ../app/setup-panel.ts, ../../index.html.
  */
 
 /** Element ids by name. */

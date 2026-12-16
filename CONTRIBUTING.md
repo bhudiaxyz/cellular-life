@@ -63,10 +63,11 @@ src/components/   5  generic UI: dom.ts (element lookup and creation, full scree
 src/store/        6  load / save: seed-files.ts (seed JSON, standalone HTML, PNG, Copy link),
                      rule-link.ts (share-link URL hash), user-presets.ts (presets in localStorage)
 src/render/       7  three.js: renderer.ts, cell-colors.ts (colour modes and per-voxel colour),
-                     post-processing.ts (the tier's pass chain), clouds.ts (faint backdrop
+                     post-processing.ts (the tier's pass chain), stage.ts (environment, lights,
+                     floor, fog, clouds), clouds.ts (faint backdrop
                      voxel clouds), voxel.ts (mesher, 3³ macro grouping),
                      orbit-controls.ts, palettes.ts, tier.ts (GPU tier detection and quality settings)
-src/ui/           8  UI as data, no DOM: world-controls.ts, top-bar.ts, help.ts, stage.ts (the specs
+src/ui/           8  UI as data, no DOM: world-controls.ts, top-bar.ts, help.ts, stage-controls.ts (the specs
                      the components build); labels.ts (texts for live state), ids.ts
 src/app/         9  app.ts (composition root), setup-panel.ts (panel / top-bar bindings and
                      view), splash.ts (boot stages and the voxel emblem); src/main.ts is the entry
@@ -135,7 +136,10 @@ through `MAX_LATTICE`; the size slider uses `MIN_LATTICE` and `LATTICE_STEP`.
 
 `src/store/seed-files.ts` handles JSON import/export, the self-contained HTML export, Save PNG and
 Copy link. Escape dynamic text and prevent serialized seed content from terminating the generated
-script.
+script. The HTML page steps with `standaloneStep`, a self-contained copy of the engine rule that the
+page embeds by its source, given the seed's resolved rule (`standaloneRule`: rule sets, combine,
+neighbour mask, decay). It must not reference outer names; `npm run check` compares it with
+`sim/life.ts` `step` for every option, so change both together.
 
 Share links (`src/store/rule-link.ts`) carry the rule, neighbourhood, boundary and size in the URL
 hash, never cells; built-in presets go by name, anything else by counts. Saved presets
@@ -148,8 +152,11 @@ carry their own neighbourhood and centred box seed (`Rule.neighbourhood`, `Rule.
 ## 8. Rendering
 
 `AutomataRenderer` owns the three.js scene, camera, instanced lattice meshes, palette application,
-raycasting, and resource disposal. Living cells cast soft directional shadows onto a transparent
-receiver just below the grid lines. `OrbitControls` owns pointer and wheel listeners. Picking
+raycasting, and resource disposal. Everything that isn't a cell is the `Stage` (`render/stage.ts`):
+room reflections, the radial backdrop, fog scaled to the view depth, the lights, the floor grid, shadow
+catcher and (premium) mirror, and the faint backdrop clouds. Living cells cast soft directional
+shadows onto a transparent receiver just below the grid lines. Tuning values are named constants at
+the top of each file; don't add inline numbers. `OrbitControls` owns pointer and wheel listeners. Picking
 returns a lattice index to the app; the session owns the resulting state change.
 
 Rendering reads the current lattice and does not advance or mutate simulation rules. A complete
@@ -163,7 +170,8 @@ work.
 ## 9. Voxel geometry and palettes
 
 Voxel geometry lives in `src/render/voxel.ts`: the automata renderer builds its cell LODs there and
-the splash emblem reuses its hash.
+the splash emblem reuses its hash. The per-cell hash itself is `cellHash` in `lib/noise.ts`, shared
+with reactions and sand / water.
 
 Colour data lives in `src/lib/colors.ts`: the material palettes, the 3D scene theme and the
 standalone export page theme, so a future theme switch changes one file (the UI uses the CSS
@@ -179,7 +187,8 @@ shading so its 27 micro voxels read as tiles; each voxel also gets a quarter tur
 ## 10. Startup
 
 `index.html` keeps the app shell inert while the splash is visible. `BootScreen`
-(`app/splash.ts`) reports startup stages; `CellularLifeApp` creates the renderer, builds the backdrop clouds in a step of their own (the
+(`app/splash.ts`) reports startup stages and draws the emblem, a B5/S45 pulsar stepped by the
+engine's `step`; `CellularLifeApp` creates the renderer, builds the backdrop clouds in a step of their own (the
 slowest part of startup, so the progress bar moves while they form), initializes the seed, requests optional WebGPU
 support, and completes startup after the first rendered frame. Before the renderer is created,
 `detectTier()` (`src/render/tier.ts`) probes WebGL 2 and classifies the GPU; without WebGL 2, boot
@@ -188,8 +197,8 @@ Preserve visible error reporting if initialization fails.
 
 ## 11. Input and UI
 
-`index.html` is a small shell; the top bar, World controls and Help pages are built at startup from
-the TOP_BAR, WORLD_CONTROLS and HELP_PAGES specs in `ui/`, so options, limits
+`index.html` is a small shell; the top bar, World controls, Help pages, transport and pan pad are
+built at startup from the TOP_BAR, WORLD_CONTROLS, HELP_PAGES, TRANSPORT and PAN_PAD specs in `ui/`, so options, limits
 and defaults come from the shared constants (rules, lattice, seeds, session, renderer). Menu options
 are listed alphabetically; entries such as Custom, Default and Erase are `pinned` in place. All CSS lives in `src/styles/`, imported in cascade order
 by `src/main.ts`: `app.css` handles layout and the splash, `theme.css` holds the theme tokens, and
@@ -206,7 +215,9 @@ one rule set, without Ctrl / Cmd. Voxel appearance adds Colour by (palette, dens
 neighbours, radial, layers), Cell outlines (a shader band on `SOLID`, switched by a uniform), a
 Slice through the x layers, and an optional close-up depth of field on the high tier.
 `app/setup-panel.ts` binds UI events and keyboard shortcuts with `listeners()`, narrowing
-select values with `isChoice`. The 3D stage supports
+select values with `isChoice`. Element ids come from `ui/ids.ts` (`ID` in specs, `SEL` for lookups),
+and texts that change with state (Run / Pause, status, readouts, messages) from `ui/labels.ts`;
+session defaults are the first entry of each option list. The 3D stage supports
 drag-to-orbit, click-to-paint, wheel zoom down to inside the lattice, and W / S to fly the view
 forward and back. Keep labels accessible and insert dynamic text with `textContent`.
 

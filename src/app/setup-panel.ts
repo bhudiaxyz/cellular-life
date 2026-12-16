@@ -44,7 +44,7 @@ import { COMPUTE_MODES, SPEED, type SimulationSession, type SimulationState } fr
 import { HELP_INTRO, HELP_PAGES } from "../ui/help";
 import { SEL } from "../ui/ids";
 import { INVALID_MASK, latticeText, PAUSE, RUN, ruleText, seedText, statusText, voxelsText } from "../ui/labels";
-import { PAN_PAD, TRANSPORT } from "../ui/stage";
+import { PAN_PAD, TRANSPORT } from "../ui/stage-controls";
 import { TOP_BAR } from "../ui/top-bar";
 import { SLICE, sizeText, sliceText, speedText, WORLD_CONTROLS } from "../ui/world-controls";
 

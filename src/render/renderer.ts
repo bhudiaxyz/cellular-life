@@ -19,16 +19,14 @@
  *     the LOD change.
  *   - Fidelity: Neutral tone mapping and sRGB in a final OutputPass, soft room reflections, cells
  *     darkened by how buried they are, decay fading with age, births / deaths animated over one
- *     step, a cell-aligned floor grid, fog scaled to the view depth and faint voxel clouds in the
- *     backdrop (clouds.ts). Enclosed cells aren't drawn.
+ *     step; the floor, lights, fog and backdrop clouds are the Stage (stage.ts). Enclosed cells aren't
+ *     drawn.
  *
- * See also: cell-colors.ts, post-processing.ts, clouds.ts, palettes.ts, orbit-controls.ts, voxel.ts, tier.ts.
+ * See also: stage.ts, cell-colors.ts, post-processing.ts, clouds.ts, palettes.ts, orbit-controls.ts, voxel.ts, tier.ts.
  */
 import * as THREE from "three";
 import type { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import type { BokehPass } from "three/addons/postprocessing/BokehPass.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { Reflector } from "three/addons/objects/Reflector.js";
 import {
     faceGeometry,
     findMacroVoxelGroups,
@@ -43,19 +41,13 @@ import type { TierSettings } from "./tier";
 import { getPalette, getPaletteNames } from "./palettes";
 import { cellColor, heightTone, shadeIndex, type CellLook, type ColorMode } from "./cell-colors";
 import { buildComposer } from "./post-processing";
-import { disposeClouds, makeClouds } from "./clouds";
+import { Stage } from "./stage";
 import { MAX_PHI, MAX_RADIUS, MIN_PHI, OrbitControls, type OrbitState } from "./orbit-controls";
 import { clamp } from "../lib/math";
-import { cssHex, SCENE } from "../lib/colors";
+import { SCENE } from "../lib/colors";
 import { MAX_LATTICE, MICRO_PER_MACRO } from "../sim/lattice";
 import { MAX_NEIGHBOURS } from "../sim/rules";
 
-/** The floor grid extends this share of the lattice edge beyond each side, in whole cells. */
-const FLOOR_MARGIN = 0.75;
-/** Fog: the share of the view depth (camera distance plus lattice edge) over which it builds up. */
-const FOG_DEPTH = 0.55;
-/** The strength of the soft room reflections on glossy voxels. */
-const ENV_INTENSITY = 0.12;
 /** Birth / death transition: duration, and above how many changing cells it is skipped. */
 const TRANSITION_MS = 140,
     TRANSITION_MAX = 20000;
@@ -82,12 +74,6 @@ export type PanDirection = (typeof PAN_DIRECTIONS)[number];
 const OUTLINE_WIDTH = 0.06;
 /** Flying: one W/S key press moves the view this share of the lattice edge (at least a cell). */
 const FLY_SHARE = 1 / 16;
-/**
- * Shadows: the key light's direction and the light-space margin around the lattice's bounding
- * sphere (a cube of edge n has radius n·√3/2) that the shadow camera covers.
- */
-const KEY_DIRECTION = new THREE.Vector3(25, 35, 20).normalize(),
-    SHADOW_MARGIN = 1.02;
 /** Backdrop clouds' micro voxels per macro edge below the premium tier (at 3: about 330 ms to build and 430k triangles). */
 const CLOUD_DETAIL_CAP = 2;
 /** The additive shell's opacity over decaying cells. */
@@ -97,11 +83,6 @@ const PAN_STEP = 0.12;
 /** The camera's vertical field of view in degrees, and where it starts before the first fit. */
 const CAMERA_FOV = 42,
     CAMERA_START = [25, 25, 34] as const;
-/** Hemisphere (sky / ground) fill light, and the floor shadow's opacity. */
-const SKY_FILL = 0.35,
-    SHADOW_OPACITY = 0.5;
-/** The gap between the lattice's base, the grid, the shadow plane and the reflector, in world units. */
-const FLOOR_GAP = 0.02;
 /**
  * Non-live cells' size as a share of a cell: spatial matter and freshly decaying cells at SETTLED,
  * shrinking to SPENT at the last decay state; the glow shell is SHELL times the cell, brightest
@@ -150,17 +131,12 @@ export class AutomataRenderer {
     private spatial = false;
     private canvas: HTMLCanvasElement;
     private resizeObserver: ResizeObserver;
-    private grid: THREE.GridHelper;
-    private key: THREE.DirectionalLight;
     private panRight = new THREE.Vector3();
     private panUp = new THREE.Vector3();
-    private shadowSize = 0;
-    private shadowPlane: THREE.Mesh<THREE.PlaneGeometry, THREE.ShadowMaterial>;
     /** Finest cell LOD index the tier allows (lodGeometry holds micro-voxel detail 1..3). */
     private maxLod: number;
     /** Triangles in one cell at each LOD. */
     private lodTris: number[] = [];
-    private envMap: THREE.Texture;
     private floorSize = 0;
     /** The generation last drawn, to animate only a single forward step. */
     private generation = -1;
@@ -178,14 +154,10 @@ export class AutomataRenderer {
     private ages = new Uint16Array(0);
     private fitRadius = 0;
     private fitAt = 0;
-    private backdrop: THREE.CanvasTexture;
     private bokeh: BokehPass | null = null;
     private depthOfField = false;
-    private reflector: Reflector | null = null;
-    /** Faint voxel clouds on a shell around the camera (moved to it every frame); built by setClouds. */
-    private clouds: THREE.Group | null = null;
-    /** The seed the current clouds were built from. */
-    private cloudSeed = NaN;
+    /** The environment, lights, floor, fog and backdrop clouds. */
+    private readonly stage: Stage;
     /** The voxel being coloured, reused for every voxel of an update. */
     private look: CellLook = {
         x: 0,
@@ -222,29 +194,7 @@ export class AutomataRenderer {
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
         ({ composer: this.composer, bokeh: this.bokeh } = buildComposer(this.renderer, this.scene, this.camera, tier));
         this.renderer.setClearColor(SCENE.background);
-        // Soft room reflections, so glossy voxels show highlights beyond the three lights.
-        const pmrem = new THREE.PMREMGenerator(this.renderer),
-            room = new RoomEnvironment();
-        this.envMap = pmrem.fromScene(room, 0.04).texture;
-        room.dispose();
-        pmrem.dispose();
-        this.scene.environment = this.envMap;
-        this.scene.environmentIntensity = ENV_INTENSITY;
-        this.backdrop = makeBackdrop();
-        this.scene.background = this.backdrop;
-        this.scene.fog = new THREE.FogExp2(SCENE.background, 0.008);
-        // Dim sky fill, so cells read by the shadows they cast on each other; a lighter ground bounce
-        // keeps undersides green rather than black.
-        this.scene.add(new THREE.HemisphereLight(SCENE.sky, SCENE.ground, SKY_FILL));
-        const key = new THREE.DirectionalLight(SCENE.keyLight, 4);
-        key.castShadow = tier.shadowMap > 0;
-        key.shadow.mapSize.set(tier.shadowMap, tier.shadowMap);
-        key.shadow.radius = tier.softShadows ? 2.5 : 1;
-        this.key = key;
-        this.scene.add(key);
-        const rim = new THREE.DirectionalLight(SCENE.rimLight, 1);
-        rim.position.set(-24, 12, -20);
-        this.scene.add(rim);
+        this.stage = new Stage(this.scene, this.renderer, tier);
         const boxes: Box[] = [[0, 0, 0, 1, 1, 1, 0xffffff]];
         this.maxLod = clamp(Math.round(tier.sub), 1, MICRO_PER_MACRO) - 1;
         for (let detail = 1; detail <= this.maxLod + 1; detail++) {
@@ -283,27 +233,6 @@ export class AutomataRenderer {
         this.decayMesh.castShadow = false;
         this.decayMesh.frustumCulled = false;
         this.scene.add(this.decayMesh);
-        this.shadowPlane = new THREE.Mesh(
-            new THREE.PlaneGeometry(1, 1),
-            new THREE.ShadowMaterial({ color: SCENE.shadow, opacity: SHADOW_OPACITY })
-        );
-        this.shadowPlane.rotation.x = -Math.PI / 2;
-        this.shadowPlane.receiveShadow = true;
-        this.shadowPlane.visible = tier.shadowMap > 0;
-        this.scene.add(this.shadowPlane);
-        if (tier.premium) {
-            // A dim mirror under the lattice; the shadow floor and grid sit just above it.
-            this.reflector = new Reflector(new THREE.PlaneGeometry(1, 1), {
-                clipBias: 0.003,
-                textureWidth: 1024,
-                textureHeight: 1024,
-                color: SCENE.mirror,
-            });
-            this.reflector.rotation.x = -Math.PI / 2;
-            this.scene.add(this.reflector);
-        }
-        this.grid = new THREE.GridHelper(1, 1);
-        this.scene.add(this.grid);
         this.camera.position.set(...CAMERA_START);
         this.orbitControls = new OrbitControls(
             this.canvas,
@@ -323,15 +252,8 @@ export class AutomataRenderer {
      * and macro voxels only on the lowest tier. The slowest part of startup, so it has its own boot step.
      */
     setClouds(seed: number) {
-        if (seed === this.cloudSeed) return;
-        if (this.clouds) {
-            this.scene.remove(this.clouds);
-            disposeClouds(this.clouds);
-        }
         const detail = this.maxLod + 1;
-        this.clouds = makeClouds(this.tier.premium ? detail : Math.min(detail, CLOUD_DETAIL_CAP), seed);
-        this.cloudSeed = seed;
-        this.scene.add(this.clouds);
+        this.stage.setClouds(seed, this.tier.premium ? detail : Math.min(detail, CLOUD_DETAIL_CAP));
     }
 
     /** Replace the active material palette and recolor the current lattice. */
@@ -373,8 +295,7 @@ export class AutomataRenderer {
         this.states = cells;
         this.size = n;
         this.spatial = spatial;
-        if (n !== this.floorSize) this.fitFloor(n);
-        this.fitShadow(n);
+        if (n !== this.floorSize) this.fitLattice(n);
         let maxState = 2;
         if (!spatial) for (const s of cells) if (s > maxState) maxState = s;
         const positionOffset = n / 2,
@@ -517,7 +438,6 @@ export class AutomataRenderer {
     /** Select a detail level for the current camera distance and render the scene. */
     render() {
         this.updateCamera();
-        this.clouds?.position.copy(this.camera.position);
         const radius = this.controls.radius;
         let lod = Math.min(radius > LOD_FAR ? 0 : radius > LOD_MID ? 1 : 2, this.maxLod);
         // Big lattices step down a level of detail to stay within the tier's triangle budget.
@@ -536,8 +456,7 @@ export class AutomataRenderer {
             (this.bokeh.uniforms as Record<string, THREE.IUniform>).focus.value = radius;
             (this.bokeh.uniforms as Record<string, THREE.IUniform>).aspect.value = this.camera.aspect;
         }
-        // Fog scales with the view depth, so any lattice size fades at the back by a similar share.
-        (this.scene.fog as THREE.FogExp2).density = FOG_DEPTH / (radius + this.reach());
+        this.stage.frame(this.camera, radius + this.reach());
         if (lod !== this.activeLod) {
             this.mesh.geometry = this.decayMesh.geometry = this.lodGeometry[lod];
             this.activeLod = lod;
@@ -634,17 +553,9 @@ export class AutomataRenderer {
         this.orbitControls.dispose();
         for (const pass of this.composer.passes) pass.dispose();
         this.composer.dispose();
-        this.reflector?.geometry.dispose();
-        this.reflector?.dispose();
-        this.backdrop.dispose();
-        if (this.clouds) disposeClouds(this.clouds);
+        this.stage.dispose();
         this.renderer.dispose();
         (this.decayMesh.material as THREE.Material).dispose();
-        this.envMap.dispose();
-        this.grid.geometry.dispose();
-        (this.grid.material as THREE.Material).dispose();
-        this.shadowPlane.geometry.dispose();
-        this.shadowPlane.material.dispose();
         for (const g of this.lodGeometry) g.dispose();
         this.macroGeometry.dispose();
     }
@@ -711,8 +622,8 @@ export class AutomataRenderer {
         return unit === 1 ? this.macroMesh : this.mesh;
     }
 
-    /** Rebuild the macro-scale floor grid and size the shadow floor to match. */
-    private fitFloor(n: number) {
+    /** Frame a new lattice size: ease the camera to fit it, and fit the stage's floor and shadows. */
+    private fitLattice(n: number) {
         const first = !this.floorSize;
         this.floorSize = n;
         const macroSize = n / MICRO_PER_MACRO;
@@ -720,38 +631,7 @@ export class AutomataRenderer {
         this.fitRadius = clamp(FIT_PER_CELL * macroSize * Math.max(1, 1.4 / (this.camera.aspect || 1)), 8, MAX_RADIUS);
         if (first) this.controls.radius = this.fitRadius;
         else this.fitAt = performance.now();
-        const cells = Math.ceil(macroSize + 2 * Math.round(macroSize * FLOOR_MARGIN));
-        this.scene.remove(this.grid);
-        this.grid.geometry.dispose();
-        (this.grid.material as THREE.Material).dispose();
-        this.grid = new THREE.GridHelper(cells, cells, SCENE.gridCentre, SCENE.gridLines);
-        this.grid.position.y = -macroSize / 2 - FLOOR_GAP;
-        this.scene.add(this.grid);
-        this.shadowPlane.scale.set(cells, cells, 1);
-        this.shadowPlane.position.y = this.grid.position.y - FLOOR_GAP;
-        if (this.reflector) {
-            this.reflector.scale.set(cells, cells, 1);
-            this.reflector.position.y = this.shadowPlane.position.y - FLOOR_GAP;
-        }
-    }
-
-    /** Fit the key light's shadow camera to the macro-scale lattice and floor. */
-    private fitShadow(n: number) {
-        if (n === this.shadowSize) return;
-        this.shadowSize = n;
-        const radius = (n / MICRO_PER_MACRO) * (Math.sqrt(3) / 2) * SHADOW_MARGIN,
-            cam = this.key.shadow.camera;
-        this.key.position.copy(KEY_DIRECTION).multiplyScalar(radius * 2);
-        cam.left = cam.bottom = -radius;
-        cam.right = cam.top = radius;
-        cam.near = radius * 0.5;
-        // Past the lattice to the floor under it: its shadow falls away from the light.
-        cam.far = radius * 5;
-        cam.updateProjectionMatrix();
-        // Biases in texels: cubes lit at a grazing angle would otherwise shadow themselves in stripes.
-        const texel = (2 * radius) / (this.tier.shadowMap || 1);
-        this.key.shadow.normalBias = texel * 1.5;
-        this.key.shadow.bias = -0.0004;
+        this.stage.fit(n);
     }
 
     /** Position the camera from the orbit-control state. */
@@ -801,22 +681,4 @@ function flagInstances(...meshes: THREE.InstancedMesh[]) {
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
-}
-
-/** A radial backdrop: lighter behind the lattice, darkening toward the corners. */
-function makeBackdrop() {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 512;
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-        const g = ctx.createRadialGradient(256, 230, 20, 256, 256, 380);
-        g.addColorStop(0, cssHex(SCENE.backdropInner));
-        g.addColorStop(0.55, cssHex(SCENE.backdropMid));
-        g.addColorStop(1, cssHex(SCENE.backdropOuter));
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, 512, 512);
-    }
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
 }

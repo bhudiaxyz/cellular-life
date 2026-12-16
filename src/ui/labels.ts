@@ -6,12 +6,12 @@
  *   place, so the bindings and SimulationView only decide when to show them.
  *
  * Usage
- *   ui/stage.ts uses RUN for the button's first label; app/setup-panel.ts writes the rest.
+ *   ui/stage-controls.ts uses RUN for the button's first label; app/setup-panel.ts writes the rest.
  *
  * Highlights
  *   - Pure functions of state: no DOM.
  *
- * See also: stage.ts, top-bar.ts, ../app/setup-panel.ts.
+ * See also: stage-controls.ts, top-bar.ts, ../app/setup-panel.ts.
  */
 import type { SimulationState } from "../state/simulation-session";
 

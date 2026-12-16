@@ -17,7 +17,7 @@ life and matter emerge over time.
   several shades so large masses never look flat. Add cell outlines or slice into the lattice.
 - Paint cells directly, orbit and zoom the 3D view, or start from a generated seed.
 - The top bar shows the seed number each pattern (and the faint backdrop clouds) came from.
-- Export and import seeds as JSON (with their seed number), export a self-contained HTML viewer, save the view as a PNG, or
+- Export and import seeds as JSON (with their seed number), export a self-contained HTML viewer that steps with the same rules, masks and rule sets, save the view as a PNG, or
   copy a link that opens the same rule, neighbourhood, boundary and size.
 - Use WebGPU when available; the CPU simulation remains available as a fallback.
 

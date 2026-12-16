@@ -16,15 +16,24 @@
 import { ChunkedVoxelWorld, tickChunkedWorld } from "../src/sim/world.ts";
 import { step, index3, generationChange } from "../src/sim/life.ts";
 import { stepSpatial } from "../src/sim/spatial.ts";
-import { makeSeed, importSeed, mirrorSeed, DEFAULT_DENSITY, DEFAULT_SEED, SIMULATION_MODES } from "../src/sim/seeds.ts";
+import {
+    makeSeed,
+    importSeed,
+    mirrorSeed,
+    DEFAULT_DENSITY,
+    DEFAULT_SEED,
+    SIMULATION_MODES,
+    type SeedData,
+} from "../src/sim/seeds.ts";
 import { classifyStep, DEFAULT_LATTICE, MACRO_CELLS, MAX_LATTICE, MICRO_PER_MACRO } from "../src/sim/lattice.ts";
 import { stepProgram } from "../src/sim/advanced-spatial.ts";
 import { parseRuleProgram, EXAMPLE_PROGRAM, toLifeRule } from "../src/sim/rule-language.ts";
 import { MATERIAL_ID } from "../src/sim/reactions.ts";
-import { lifeStep, LIFE_N, PULSAR } from "../src/app/splash.ts";
+import { EMBLEM, PULSAR } from "../src/app/splash.ts";
+import { standaloneRule, standaloneStep } from "../src/store/seed-files.ts";
 import { SimulationSession } from "../src/state/simulation-session.ts";
 import { classifyGpu, TIER_SETTINGS } from "../src/render/tier.ts";
-import { MAX_STATES, PRESETS } from "../src/sim/rules.ts";
+import { MAX_STATES, NEIGHBOUR_MASKS, PRESETS, type EngineConfig } from "../src/sim/rules.ts";
 import { decodeRuleLink, encodeRuleLink } from "../src/store/rule-link.ts";
 import { parseUserPresets } from "../src/store/user-presets.ts";
 import { findMacroVoxelGroups } from "../src/render/voxel.ts";
@@ -57,11 +66,67 @@ const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every(
 const count = (cells: Uint8Array, state: number) => cells.reduce((n, value) => n + Number(value === state), 0);
 
 // The splash oscillator returns to its seed after two generations.
-const nextPulsar = lifeStep(PULSAR, LIFE_N);
+const nextPulsar = step(PULSAR, EMBLEM);
 ok(
-    count(PULSAR, 1) === 24 && !same(nextPulsar, PULSAR) && same(lifeStep(nextPulsar, LIFE_N), PULSAR),
+    count(PULSAR, 1) === 24 && !same(nextPulsar, PULSAR) && same(step(nextPulsar, EMBLEM), PULSAR),
     "life: the pulsar has period two"
 );
+
+// The standalone HTML page steps exactly like the engine, for every rule option it can carry.
+{
+    const size = 10,
+        start = makeSeed(size, "random", 0.35, 7);
+    const [amoeba, other] = [PRESETS[0], PRESETS[1]];
+    const cases: { label: string; seed: Partial<SeedData>; cfg: Partial<EngineConfig> }[] = [
+        { label: "Moore, dead", seed: {}, cfg: {} },
+        {
+            label: "von Neumann, wrap",
+            seed: { neighbourhood: "von-neumann", boundary: "wrap" },
+            cfg: { neighbourhood: "von-neumann", boundary: "wrap" },
+        },
+        { label: "two rule sets", seed: { ruleSets: [other] }, cfg: { ruleSets: [amoeba, other] } },
+        {
+            label: "intersection",
+            seed: { ruleSets: [other], combine: "intersection" },
+            cfg: { ruleSets: [amoeba, other], combine: "intersection" },
+        },
+        {
+            label: "named mask",
+            seed: { maskName: "Von Neumann" },
+            cfg: { neighbourMask: NEIGHBOUR_MASKS["Von Neumann"] },
+        },
+        {
+            label: "custom mask",
+            seed: {
+                maskName: "custom",
+                neighbourMask: [
+                    [1, 0, 0],
+                    [0, -1, 0],
+                    [0, 0, 1],
+                ],
+            },
+            cfg: {
+                neighbourMask: [
+                    [1, 0, 0],
+                    [0, -1, 0],
+                    [0, 0, 1],
+                ],
+            },
+        },
+    ];
+    for (const { label, seed, cfg } of cases) {
+        const data = { version: 1, size, cells: [], rule: amoeba.name, ...seed } as SeedData;
+        const config: EngineConfig = { size, rule: amoeba, neighbourhood: "moore", boundary: "dead", ...cfg };
+        const rule = standaloneRule(data, amoeba);
+        let a = start,
+            b = start;
+        for (let g = 0; g < 4; g++) {
+            a = step(a, config);
+            b = standaloneStep(b, size, rule);
+        }
+        ok(same(a, b), `export: the standalone page steps like the engine (${label})`);
+    }
+}
 
 // Seed generation and import validation.
 ok(same(makeSeed(8, "random", 0.3, 42), makeSeed(8, "random", 0.3, 42)), "seed: a fixed seed is deterministic");

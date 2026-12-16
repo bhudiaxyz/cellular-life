@@ -6,13 +6,13 @@
  *   markup, so the labels and order come from code rather than hand-written HTML.
  *
  * Usage
- *   ui/stage.ts describes them; app/setup-panel.ts calls buildTransport into .transport and
+ *   ui/stage-controls.ts describes them; app/setup-panel.ts calls buildTransport into .transport and
  *   buildPanPad into .pan-pad, then binds them (pan buttons carry data-pan).
  *
  * Highlights
  *   - Generic: knows nothing of automata. Text goes in through textContent only.
  *
- * See also: top-bar.ts, control-panel.ts, ../ui/stage.ts, ../styles/app.css.
+ * See also: top-bar.ts, control-panel.ts, ../ui/stage-controls.ts, ../styles/app.css.
  */
 import { buildButton, type ButtonSpec } from "./control-panel";
 import { make } from "./dom";
