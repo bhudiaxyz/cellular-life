@@ -39,6 +39,8 @@ export const SCENE = {
     shadow: 0x000000,
     /** Density colouring's tint on sparse fronts. */
     frontTint: 0xffc46b,
+    /** The faint voxel clouds in the backdrop (lit tops; sides and undersides are shaded from it). */
+    cloud: 0xcfe4f5,
 } as const;
 
 /** The standalone HTML export's theme (store/seed-files.ts). */

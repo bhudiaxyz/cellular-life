@@ -26,7 +26,7 @@ export const HELP_INTRO: readonly HelpPage[] = [
         paragraphs: [
             "The **World controls** panel configures the experiment. Changes apply at once, whether the simulation is running or paused. Collapse it with **›** to give the view more room; each section's **?** opens its own help page.",
             "**Run** steps the automaton; **Step** advances one generation. **Reset** restarts from the current seed at generation 0 (cells painted before the first step are part of it); **Clear** empties the lattice; **New seed** makes a fresh pattern.",
-            "The top bar's **Status** shows *Stable* once a generation changes nothing (a run then pauses itself, since nothing can change again) and *Oscillating · 2* when the lattice returns to the generation before last.",
+            "The top bar's **Status** shows *Stable* once a generation changes nothing (a run then pauses itself, since nothing can change again) and *Oscillating · 2* when the lattice returns to the generation before last. **Seed** is the number the pattern (and the faint backdrop clouds) came from; New seed draws a new one, and Export JSON saves it.",
         ],
     },
     {
@@ -43,6 +43,7 @@ export const HELP_INTRO: readonly HelpPage[] = [
         paragraphs: [
             `Every lattice cell is a **micro voxel**, and the rules run on each one independently. Where a whole, aligned ${MICRO_PER_MACRO} × ${MICRO_PER_MACRO} × ${MICRO_PER_MACRO} block is filled with one state, it is drawn as a single **macro voxel** showing its ${MACRO_CELLS} micro voxels as tiles.`,
             "This only changes the drawing: the moment one of its cells changes, the block splits back into micro voxels.",
+            "The top bar's **µVoxels** counts the occupied micro voxels, and, when there are any, the macro voxels drawn from them in brackets, marked *m* (for example 1,728 (56 m)). Complete blocks are rare in most Life runs, so the bracket often comes and goes.",
         ],
     },
 ];

@@ -22,22 +22,29 @@ Nine layers under `src/`. A layer imports only from the layers listed before it 
 from a later one; there are no runtime import cycles, features never import each other, and `lib/`
 and `sim/` stay pure (no DOM, storage, network or timers). `npm run layers` enforces all of this.
 
-| Layer                 | May import                                 | Contents                                                                                                                                              |
-| --------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 `lib/`              | —                                          | `math.ts` (keep as-is), `noise.ts`, `colors.ts` (every colour: materials, palettes, scene + export themes)                                            |
-| 2 `sim/`              | lib                                        | `lattice.ts` (micro/macro scale, size limits), rules (+ rule limits / validation), Life, seeds, spatial, rule language, reactions                     |
-| 3 `compute/`          | lib, sim                                   | `gpu.ts`, the optional WebGPU Life backend                                                                                                            |
-| 4 `state/`            | lib, sim, compute                          | `simulation-session.ts`: simulation state, no DOM                                                                                                     |
-| 5 `components/`       | lib                                        | generic UI: `dom.ts` (element lookup and creation, full screen), `message-dialog.ts`, spec builders `control-panel.ts`, `top-bar.ts`, `help-pages.ts` |
-| 6 `store/`            | lib, sim, components                       | load / save: `seed-files.ts` (seed JSON, HTML, PNG, Copy link), `rule-link.ts` (URL hash), `user-presets.ts` (localStorage)                           |
-| 7 `render/`           | lib, sim, state, components                | three.js: `renderer.ts`, `voxel.ts` (mesher, 3³ macro grouping), `orbit-controls.ts`, `palettes.ts`, `tier.ts`                                        |
-| 8 `ui/`               | lib, sim, state, components, store, render | UI as data, no DOM: `world-controls.ts` (WORLD_CONTROLS, readout texts), `top-bar.ts` (TOP_BAR), `help.ts` (HELP_INTRO, HELP_PAGES)                   |
-| 9 `features/`, `app/` | all earlier layers                         | `setup-panel.ts` (bindings + SimulationView), `splash.ts` (boot stages + emblem); `app/app.ts` wires them                                             |
+| Layer                 | May import                                 | Contents                                                                                                                                                                                                                           |
+| --------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 `lib/`              | —                                          | `math.ts` (keep as-is), `noise.ts`, `colors.ts` (every colour: materials, palettes, scene + export themes)                                                                                                                         |
+| 2 `sim/`              | lib                                        | `lattice.ts` (micro/macro scale, size limits), rules (+ rule limits / validation), Life, seeds, spatial, rule language, reactions                                                                                                  |
+| 3 `compute/`          | lib, sim                                   | `gpu.ts`, the optional WebGPU Life backend                                                                                                                                                                                         |
+| 4 `state/`            | lib, sim, compute                          | `simulation-session.ts`: simulation state, no DOM                                                                                                                                                                                  |
+| 5 `components/`       | lib                                        | generic UI: `dom.ts` (element lookup and creation, full screen), `message-dialog.ts`, spec builders `control-panel.ts`, `top-bar.ts`, `help-pages.ts`                                                                              |
+| 6 `store/`            | lib, sim, components                       | load / save: `seed-files.ts` (seed JSON, HTML, PNG, Copy link), `rule-link.ts` (URL hash), `user-presets.ts` (localStorage)                                                                                                        |
+| 7 `render/`           | lib, sim, state, components                | three.js: `renderer.ts`, `cell-colors.ts` (colour modes, per-voxel colour), `post-processing.ts`, `clouds.ts` (faint backdrop voxel clouds), `voxel.ts` (mesher, 3³ macro grouping), `orbit-controls.ts`, `palettes.ts`, `tier.ts` |
+| 8 `ui/`               | lib, sim, state, components, store, render | UI as data, no DOM: `world-controls.ts` (WORLD_CONTROLS, readout texts), `top-bar.ts` (TOP_BAR), `help.ts` (HELP_INTRO, HELP_PAGES)                                                                                                |
+| 9 `features/`, `app/` | all earlier layers                         | `setup-panel.ts` (bindings + SimulationView), `splash.ts` (boot stages + emblem); `app/app.ts` wires them                                                                                                                          |
 
 - Put new code in the earliest layer that can hold it; keep files small but don't split a module
   below one coherent purpose (merge tiny helpers into their functional home instead).
-- `sim/world.ts` (chunked world) and `lib/noise.ts` are covered by checks but not used by the app
-  yet. Confirm callers before extending them.
+- `sim/world.ts` (chunked world) is covered by checks but not used by the app yet; confirm callers
+  before extending it. `lib/noise.ts` (noise2, noise3, fbm with octaves / lacunarity / gain) shapes
+  the backdrop clouds.
+- The backdrop clouds (`render/clouds.ts`) are always faint, depth-shaded background: never let them
+  compete with the simulation's cells. Keep `OPACITY` low (about 0.1) with the depth shading and soft
+  rims, and judge changes in a screenshot at the real opacity, not a high-opacity debug build.
+- Keep `SimulationSession` (`state/`) separate from `CellularLifeApp`, so other components can
+  read its state; don't fold one into the other. Stay with plain TypeScript and three.js: no React or
+  other UI-framework rewrite (the `ui/` specs and `listeners()` already separate data from wiring).
 - Load / save code (files, links, browser storage, and any future database sync) goes in `store/`;
   `db/cellular_life.sql` is the Supabase schema for saved presets.
 - `index.html` is a small shell (splash, dialogs, empty top bar, stage and `#setup-body`); with

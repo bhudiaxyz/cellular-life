@@ -42,6 +42,17 @@ export const SEED_KINDS = [
 
 export type SeedKind = (typeof SEED_KINDS)[number]["value"];
 
+/** The number the starting seed is generated from (New seed draws a random one). */
+export const DEFAULT_SEED = 12345;
+
+/** Seed numbers are 32-bit: whole numbers from 0 up to, not including, SEED_LIMIT. */
+export const SEED_LIMIT = 2 ** 32;
+
+/** Whether a value is a valid seed number. */
+export function isSeedNumber(value: unknown): value is number {
+    return Number.isInteger(value) && (value as number) >= 0 && (value as number) < SEED_LIMIT;
+}
+
 /** Share of cells a generated seed fills, before its pattern shapes it. */
 export const DEFAULT_DENSITY = 0.22;
 
@@ -60,6 +71,8 @@ export interface SeedData {
     cells: number[];
     rule: string;
     simulationMode?: SimulationMode;
+    /** The number the cells were generated from, when they came from a generated seed. */
+    seedNumber?: number;
     maskName?: string;
     ruleConfig?: Rule;
     ruleSets?: Rule[];
@@ -78,7 +91,7 @@ export function makeSeed(
     size: number,
     kind: SeedKind = "sphere",
     density = DEFAULT_DENSITY,
-    seed = 12345,
+    seed = DEFAULT_SEED,
     boxRadius = size / 4
 ): Uint8Array {
     const cells = new Uint8Array(size ** 3);
@@ -193,5 +206,7 @@ export function importSeed(data: unknown): SeedData {
         throw new Error("Seed contains an invalid neighbour mask");
     if (!Array.from(d.cells).every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_STATES))
         throw new Error("Seed contains invalid cell states");
+    if (d.seedNumber !== undefined && !isSeedNumber(d.seedNumber))
+        throw new Error("Seed contains an invalid seed number");
     return d as SeedData;
 }

@@ -16,7 +16,7 @@
 import { ChunkedVoxelWorld, tickChunkedWorld } from "../src/sim/world.ts";
 import { step, index3, generationChange } from "../src/sim/life.ts";
 import { stepSpatial } from "../src/sim/spatial.ts";
-import { makeSeed, importSeed, mirrorSeed, DEFAULT_DENSITY, SIMULATION_MODES } from "../src/sim/seeds.ts";
+import { makeSeed, importSeed, mirrorSeed, DEFAULT_DENSITY, DEFAULT_SEED, SIMULATION_MODES } from "../src/sim/seeds.ts";
 import { classifyStep, DEFAULT_LATTICE, MACRO_CELLS, MAX_LATTICE, MICRO_PER_MACRO } from "../src/sim/lattice.ts";
 import { stepProgram } from "../src/sim/advanced-spatial.ts";
 import { parseRuleProgram, EXAMPLE_PROGRAM, toLifeRule } from "../src/sim/rule-language.ts";
@@ -29,7 +29,12 @@ import { decodeRuleLink, encodeRuleLink } from "../src/store/rule-link.ts";
 import { parseUserPresets } from "../src/store/user-presets.ts";
 import { findMacroVoxelGroups } from "../src/render/voxel.ts";
 import { getPalette, SHADES } from "../src/render/palettes.ts";
+import { cellColor, type CellLook } from "../src/render/cell-colors.ts";
+import { Color } from "three";
 import { isChoice, sortChoices } from "../src/components/control-panel.ts";
+import { upper } from "../src/components/top-bar.ts";
+import { fbm, noise2, noise3 } from "../src/lib/noise.ts";
+import { makeClouds } from "../src/render/clouds.ts";
 import { plainText, searchHelp } from "../src/components/help-pages.ts";
 
 let failed = 0;
@@ -343,6 +348,81 @@ ok(
     session.dispose();
 }
 
+// Cell colours: deterministic per voxel; spatial matter ignores the colour mode; buried cells are darker.
+{
+    const palette = getPalette("Automata");
+    const look: CellLook = {
+        x: 4,
+        y: 5,
+        z: 6,
+        state: 1,
+        spatial: false,
+        around: 0,
+        decayAge: 1,
+        survived: 0,
+        height: 0.5,
+        centre: 8,
+    };
+    const hex = (mode: Parameters<typeof cellColor>[2], change: Partial<CellLook> = {}) =>
+        cellColor(new Color(), palette, mode, { ...look, ...change }).getHex();
+    ok(hex("palette") === hex("palette"), "cell colours: same voxel, same colour");
+    ok(hex("neighbours") !== hex("palette"), "cell colours: the mode changes Life cells");
+    ok(
+        hex("neighbours", { spatial: true, state: 2 }) === hex("palette", { spatial: true, state: 2 }),
+        "cell colours: spatial ignores the mode"
+    );
+    const lum = (around: number) =>
+        cellColor(new Color(), palette, "palette", { ...look, around }).getHSL({ h: 0, s: 0, l: 0 }).l;
+    ok(lum(20) < lum(0), "cell colours: buried cells are darker");
+}
+
+// Noise: deterministic, in [-1, 1], continuous; fbm honours octaves and lacunarity.
+{
+    const n3 = noise3(5),
+        n2 = noise2(5);
+    const samples = Array.from({ length: 200 }, (_, i) => n3(i * 0.37, i * 0.11, i * 0.73));
+    ok(samples.every((v) => v >= -1 && v <= 1) && new Set(samples).size > 150, "noise3: in range and varied");
+    ok(
+        n3(1.3, 2.7, 3.1) === noise3(5)(1.3, 2.7, 3.1) && n3(1.3, 2.7, 3.1) !== noise3(6)(1.3, 2.7, 3.1),
+        "noise3: seeded"
+    );
+    ok(Math.abs(n3(4.5, 1.25, 7) - n3(4.501, 1.25, 7)) < 0.01, "noise3: continuous");
+    ok(fbm(n2, [0.3, 0.7], { octaves: 1 }) === n2(0.3, 0.7), "fbm: one octave is the noise itself");
+    ok(fbm(n3, [0.3, 0.7, 0.2], { lacunarity: 2.17 }) !== fbm(n3, [0.3, 0.7, 0.2]), "fbm: lacunarity changes the sum");
+    const clouds = (detail: number, seed?: number) =>
+        (
+            makeClouds(detail, seed).children[0] as unknown as {
+                geometry: { attributes: { position: { count: number } } };
+            }
+        ).geometry.attributes.position.count;
+    ok(clouds(1) > 0 && clouds(1) === clouds(1) && clouds(2) > clouds(1), "clouds: deterministic, finer with detail");
+    ok(clouds(1, 1) !== clouds(1, 2), "clouds: each seed shapes its own backdrop");
+    const session = new SimulationSession();
+    session.initializeSeed();
+    const first = session.snapshot.seedNumber;
+    session.reseed();
+    ok(first === DEFAULT_SEED && session.snapshot.seedNumber !== first, "seeds: a new seed records its number");
+    const saved = JSON.parse(JSON.stringify(session.exportData()));
+    ok(saved.seedNumber === session.snapshot.seedNumber, "seeds: Export JSON saves the seed number");
+    const other = new SimulationSession();
+    other.loadData(importSeed(saved));
+    ok(other.snapshot.seedNumber === saved.seedNumber, "seeds: Import restores the seed number");
+    let rejected = false;
+    try {
+        importSeed({ ...saved, seedNumber: -1 });
+    } catch {
+        rejected = true;
+    }
+    ok(rejected, "seeds: an invalid seed number is rejected");
+    const { seedNumber: _, ...old } = saved;
+    other.loadData(importSeed(old));
+    ok(other.snapshot.seedNumber === null, "seeds: a file without a seed number loads without one");
+    other.reset();
+    ok(other.snapshot.seedNumber === null, "seeds: Clear leaves no seed number");
+    other.dispose();
+    session.dispose();
+}
+
 // Menus: options sort alphabetically (numbers by value) while pinned options keep their place.
 {
     const menu = sortChoices([
@@ -362,6 +442,7 @@ ok(
             !isChoice(SIMULATION_MODES, 1),
         "menus: isChoice accepts only listed values"
     );
+    ok(upper("µVoxels") === "µVOXELS", "top bar: labels upper-case but keep the micro sign");
 }
 
 // Help search: every word must match the page title or the text; marks are ignored.

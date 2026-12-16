@@ -36,7 +36,8 @@ import { buildHelpPages } from "../components/help-pages";
 import { buildTopBar } from "../components/top-bar";
 import { canFullscreen, listeners, requireElement, toggleFullscreen } from "../components/dom";
 import { showMessageDialog } from "../components/message-dialog";
-import { COLOR_MODES, PAN_DIRECTIONS, type AutomataRenderer } from "../render/renderer";
+import { COLOR_MODES } from "../render/cell-colors";
+import { PAN_DIRECTIONS, type AutomataRenderer } from "../render/renderer";
 import { COMPUTE_MODES, SPEED, type SimulationSession, type SimulationState } from "../state/simulation-session";
 import { HELP_INTRO, HELP_PAGES } from "../ui/help";
 import { TOP_BAR } from "../ui/top-bar";
@@ -249,6 +250,7 @@ export class SimulationView {
         change: requireElement("#change"),
         stepTime: requireElement("#step-time"),
         ruleSummary: requireElement("#rule-summary"),
+        seedNumber: requireElement("#seed-number"),
         computeStatus: requireElement("#compute-status"),
         rule: requireElement<HTMLSelectElement>("#rule"),
         ruleStack: requireElement<HTMLSelectElement>("#rule-stack"),
@@ -283,7 +285,9 @@ export class SimulationView {
         const macroMicro = macroCount * MACRO_CELLS;
         const el = this.el,
             last = state.lastStep;
-        el.alive.textContent = stats.occupied.toLocaleString();
+        // The macro count only when there are macro voxels (complete 3³ blocks are rare in most Life runs).
+        el.alive.textContent =
+            stats.occupied.toLocaleString() + (macroCount ? ` (${macroCount.toLocaleString()} m)` : "");
         el.voxelCounts.textContent =
             `Full lattice: ${macroCount.toLocaleString()} macro voxels (${macroMicro.toLocaleString()} microvoxels) · ` +
             `${(stats.occupied - macroMicro).toLocaleString()} individual microvoxels.`;
@@ -293,6 +297,7 @@ export class SimulationView {
         el.change.textContent = last ? `+${last.born.toLocaleString()} / −${last.died.toLocaleString()}` : "—";
         el.stepTime.textContent = last ? `${last.ms.toFixed(1)} ms` : "—";
         el.ruleSummary.textContent = ruleText(state);
+        el.seedNumber.textContent = state.seedNumber === null ? "—" : String(state.seedNumber);
     }
 
     /** Display the active computation backend and mode. */

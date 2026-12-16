@@ -79,10 +79,25 @@
     line-height: 18px;
 }
 
-.top-stats div:last-child strong {
+.stat-compute strong {
     padding-top: 3px;
     color: var(--topbar-accent);
     font: 11px var(--topbar-font);
+}
+
+/*
+ * Secondary readouts (µvoxels, seed): beside the buttons, in a smaller and quieter type than the
+ * main ones (labels 7.5px, values 10px in the label colour). These selectors outrank the
+ * narrow-screen sizes below, so they stay smaller at every width.
+ */
+.top-stats .stat-minor small {
+    font-size: 7.5px;
+}
+
+.top-stats .stat-minor strong {
+    padding-top: 3px;
+    color: var(--topbar-label);
+    font: 400 10px var(--topbar-mono);
 }
 
 .top-actions {
@@ -98,9 +113,10 @@
     line-height: 1;
 }
 
-/* Fewer read-outs as the bar narrows: the rule first, then the step time, then the change. */
+/* Fewer read-outs as the bar narrows: the rule and seed first, then the step time, then the change. */
 @media (max-width: 1180px) {
-    .top-stats .stat-rule {
+    .top-stats .stat-rule,
+    .top-stats .stat-seed {
         display: none;
     }
 }

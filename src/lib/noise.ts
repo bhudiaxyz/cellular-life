@@ -6,10 +6,12 @@
  *   stable across runs and machines.
  *
  * Usage
- *   Available to deterministic procedural features; the current automata app does not import it.
+ *   render/clouds.ts carves and shades the backdrop clouds with noise3 and fbm; covered by
+ *   scripts/check.ts.
  *
  * Highlights
  *   - Pure (only math.ts): usable by any layer and the Node checks.
+ *   - Value noise in 2D (noise2) and 3D (noise3), in [-1, 1]; fbm sums octaves of either.
  *
  * See also: math.ts.
  */
@@ -33,25 +35,72 @@ export function noise2(seed: number) {
             yi = Math.floor(y);
         const u = fade(x - xi),
             v = fade(y - yi);
-        const a = hash2(xi, yi, seed),
-            b = hash2(xi + 1, yi, seed),
-            c = hash2(xi, yi + 1, seed),
-            d = hash2(xi + 1, yi + 1, seed);
-        return lerp(lerp(a, b, u), lerp(c, d, u), v) * 2 - 1;
+        return (
+            lerp(
+                lerp(hash2(xi, yi, seed), hash2(xi + 1, yi, seed), u),
+                lerp(hash2(xi, yi + 1, seed), hash2(xi + 1, yi + 1, seed), u),
+                v
+            ) *
+                2 -
+            1
+        );
     };
 }
 
-/** Combine successively finer samples into normalized fractal Brownian motion. */
-export function fbm(n: (x: number, y: number) => number, x: number, y: number, octaves = 4) {
+/** Integer-lattice hash of a 3D cell in [0, 1). */
+export function hash3(x: number, y: number, z: number, seed: number) {
+    return hash2(x, Math.imul(y, 0x2c1b3c6d) ^ Math.imul(z, 0x297a2d39), seed);
+}
+
+/** Create a seeded three-dimensional value-noise sampler. */
+export function noise3(seed: number) {
+    return (x: number, y: number, z: number) => {
+        const xi = Math.floor(x),
+            yi = Math.floor(y),
+            zi = Math.floor(z);
+        const u = fade(x - xi),
+            v = fade(y - yi),
+            w = fade(z - zi);
+        /** The bilinear blend of one z layer of the cell's corners. */
+        const layer = (k: number) =>
+            lerp(
+                lerp(hash3(xi, yi, k, seed), hash3(xi + 1, yi, k, seed), u),
+                lerp(hash3(xi, yi + 1, k, seed), hash3(xi + 1, yi + 1, k, seed), u),
+                v
+            );
+        return lerp(layer(zi), layer(zi + 1), w) * 2 - 1;
+    };
+}
+
+/**
+ * Fractal sum settings: how many octaves, each octave's frequency multiplier (lacunarity) and
+ * amplitude multiplier (gain, or persistence). A non-integer lacunarity keeps the octaves' lattices
+ * from lining up, which hides value noise's grid; a higher gain gives rougher, more detailed edges.
+ */
+export interface Fractal {
+    octaves?: number;
+    lacunarity?: number;
+    gain?: number;
+}
+
+/**
+ * Combine successively finer samples of a 2D or 3D sampler at point `p` into normalized fractal
+ * Brownian motion, in [-1, 1].
+ */
+export function fbm(
+    n: (...p: number[]) => number,
+    p: readonly number[],
+    { octaves = 4, lacunarity = 2, gain = 0.5 }: Fractal = {}
+) {
     let amp = 1,
         f = 1,
         sum = 0,
         norm = 0;
     for (let i = 0; i < octaves; i++) {
-        sum += n(x * f, y * f) * amp;
+        sum += n(...p.map((c) => c * f)) * amp;
         norm += amp;
-        amp *= 0.5;
-        f *= 2;
+        amp *= gain;
+        f *= lacunarity;
     }
     return sum / norm;
 }

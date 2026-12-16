@@ -20,6 +20,7 @@ import { MICRO_PER_MACRO } from "../sim/lattice";
 
 const STEPS = [
     "Preparing the voxel renderer",
+    "Forming the backdrop clouds",
     "Seeding the automaton",
     "Checking compute support",
     "Rendering the first frame",

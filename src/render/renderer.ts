@@ -12,53 +12,55 @@
  *   - The rule engine's microvoxels stay independent; uniform, complete 3³ blocks are rendered
  *     as macro voxels without changing simulation or seed data. Every voxel gets a quarter turn
  *     and a slight hue shift, so neighbours don't share one notch pattern or shade.
- *   - Shares voxel meshing and materials, blooms bright cells, casts shadows onto the lattice
- *     grid, and keeps automata palettes feature-local.
+ *   - Shares voxel meshing and materials, casts shadows onto the lattice grid; each voxel's colour
+ *     comes from cell-colors.ts and the pass chain (bloom, AO, depth of field) from post-processing.ts.
  *   - Cost follows the device tier (render/tier.ts): pixel ratio and budget, MSAA, bloom, shadow
  *     map, finest voxel detail and a triangle budget. The shadow map redraws only when the cells or
  *     the LOD change.
  *   - Fidelity: Neutral tone mapping and sRGB in a final OutputPass, soft room reflections, cells
  *     darkened by how buried they are, decay fading with age, births / deaths animated over one
- *     step, a cell-aligned floor grid and fog scaled to the view depth. Enclosed cells aren't drawn.
+ *     step, a cell-aligned floor grid, fog scaled to the view depth and faint voxel clouds in the
+ *     backdrop (clouds.ts). Enclosed cells aren't drawn.
  *
- * See also: palettes.ts, orbit-controls.ts, voxel.ts, tier.ts.
+ * See also: cell-colors.ts, post-processing.ts, clouds.ts, palettes.ts, orbit-controls.ts, voxel.ts, tier.ts.
  */
 import * as THREE from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import type { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import type { BokehPass } from "three/addons/postprocessing/BokehPass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
-import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
-import { FXAAPass } from "three/addons/postprocessing/FXAAPass.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { voxelFaces, faceGeometry, setVoxelDetail, SOLID, OUTLINE, voxelHash, type Box } from "./voxel";
+import {
+    faceGeometry,
+    findMacroVoxelGroups,
+    OUTLINE,
+    setVoxelDetail,
+    SOLID,
+    voxelFaces,
+    voxelHash,
+    type Box,
+} from "./voxel";
 import type { TierSettings } from "./tier";
-import { getPalette, getPaletteNames, SHADES } from "./palettes";
+import { getPalette, getPaletteNames } from "./palettes";
+import { cellColor, heightTone, shadeIndex, type CellLook, type ColorMode } from "./cell-colors";
+import { buildComposer } from "./post-processing";
+import { disposeClouds, makeClouds } from "./clouds";
 import { MAX_PHI, MAX_RADIUS, MIN_PHI, OrbitControls, type OrbitState } from "./orbit-controls";
 import { clamp } from "../lib/math";
-import { CELL_NEXT, cssHex, SCENE } from "../lib/colors";
+import { cssHex, SCENE } from "../lib/colors";
 import { MAX_LATTICE, MICRO_PER_MACRO } from "../sim/lattice";
 import { MAX_NEIGHBOURS } from "../sim/rules";
-import { findMacroVoxelGroups } from "./voxel";
 
 /** The floor grid extends this share of the lattice edge beyond each side, in whole cells. */
 const FLOOR_MARGIN = 0.75;
 /** Fog: the share of the view depth (camera distance plus lattice edge) over which it builds up. */
 const FOG_DEPTH = 0.55;
-/** Tone-mapping exposure, and the strength of the soft room reflections on glossy voxels. */
-const EXPOSURE = 0.95,
-    ENV_INTENSITY = 0.12;
-/** Darkening of a cell by how many of its 26 neighbours are occupied (creases read deeper). */
-const BURIED_SHADE = 0.32;
+/** The strength of the soft room reflections on glossy voxels. */
+const ENV_INTENSITY = 0.12;
 /** Birth / death transition: duration, and above how many changing cells it is skipped. */
 const TRANSITION_MS = 140,
     TRANSITION_MAX = 20000;
 /** Newborn cells start this much brighter (into the bloom) and settle over the transition. */
 const NEWBORN_GLOW = 1.9;
-/** Age colouring: generations over which the newest cells fade from the newborn tint. */
-const AGE_SPAN = 12;
 /** Camera fit: orbit distance per lattice edge at a landscape aspect, and the easing time. */
 const FIT_PER_CELL = 1.22,
     FIT_MS = 900;
@@ -66,41 +68,16 @@ const FIT_PER_CELL = 1.22,
 const MOVE = 10;
 /** Most macro voxels the largest lattice can hold. */
 const MACRO_MAX = Math.floor(MAX_LATTICE / MICRO_PER_MACRO) ** 3;
-/** Height shading: brightness at the floor, and the extra at the top of the lattice. */
-const HEIGHT_BASE = 0.82,
-    HEIGHT_SHADE = 0.14;
 /** Pan / fly reach: the least the view may move from the centre, in world units. */
 const MIN_REACH = 4;
-/** Palette colouring: the per-voxel hue spread, so neighbouring voxels of one material vary. */
-const HUE_JITTER = 0.04;
-/** The other colour modes: the per-voxel lightness spread, so a band of one colour isn't flat. */
-const LIGHT_JITTER = 0.08;
 /** Shade spread between the micro voxels on a macro voxel's faces (voxel.ts's default is 0.12). */
 const MACRO_TILE_SHADE = 0.3;
-
-/**
- * How Life cells are coloured: material palette, neighbour density (a warm tint on sparse fronts),
- * generations survived, a hue per neighbour count, a hue by distance from the centre, or bands.
- */
-export type ColorMode = (typeof COLOR_MODES)[number]["value"];
 
 /** The on-screen pad's moves: one step in a direction, or back to the centre (panStep). */
 export const PAN_DIRECTIONS = ["left", "right", "up", "down", "centre"] as const;
 
 export type PanDirection = (typeof PAN_DIRECTIONS)[number];
 
-/** The colour modes with their menu labels (the first is the default). */
-export const COLOR_MODES = [
-    { value: "palette", label: "Palette · material colours" },
-    { value: "density", label: "Density · occupied neighbours" },
-    { value: "age", label: "Age · generations survived" },
-    { value: "neighbours", label: "Neighbours · hue per count" },
-    { value: "radial", label: "Radial · hue by distance from centre" },
-    { value: "layer", label: "Layers · bands from the centre" },
-] as const;
-/** Layer colouring: the band width in cells, and the hue step between bands. */
-const LAYER_CELLS = 4,
-    LAYER_HUE = 0.13;
 /** Outlines: the edge band's width as a share of a cell. */
 const OUTLINE_WIDTH = 0.06;
 /** Flying: one W/S key press moves the view this share of the lattice edge (at least a cell). */
@@ -111,14 +88,10 @@ const FLY_SHARE = 1 / 16;
  */
 const KEY_DIRECTION = new THREE.Vector3(25, 35, 20).normalize(),
     SHADOW_MARGIN = 1.02;
-/**
- * Bloom: a light halo on the brightest cells only (strength, radius, luminance threshold), and
- * the additive shell's opacity over decaying cells.
- */
-const BLOOM_STRENGTH = 0.32,
-    BLOOM_RADIUS = 0.4,
-    BLOOM_THRESHOLD = 0.82,
-    DECAY_GLOW = 0.14;
+/** Backdrop clouds' micro voxels per macro edge below the premium tier (at 3: about 330 ms to build and 430k triangles). */
+const CLOUD_DETAIL_CAP = 2;
+/** The additive shell's opacity over decaying cells. */
+const DECAY_GLOW = 0.14;
 /** One press of a pan button moves the view by this share of its height. */
 const PAN_STEP = 0.12;
 
@@ -185,7 +158,23 @@ export class AutomataRenderer {
     private bokeh: BokehPass | null = null;
     private depthOfField = false;
     private reflector: Reflector | null = null;
-    private tmpColor = new THREE.Color();
+    /** Faint voxel clouds on a shell around the camera (moved to it every frame); built by setClouds. */
+    private clouds: THREE.Group | null = null;
+    /** The seed the current clouds were built from. */
+    private cloudSeed = NaN;
+    /** The voxel being coloured, reused for every voxel of an update. */
+    private look: CellLook = {
+        x: 0,
+        y: 0,
+        z: 0,
+        state: 0,
+        spatial: false,
+        around: 0,
+        decayAge: 1,
+        survived: 0,
+        height: 0,
+        centre: 0,
+    };
 
     /** Create the scene, voxel meshes, lighting, controls, and resize observer, sized to the tier. */
     constructor(
@@ -207,33 +196,8 @@ export class AutomataRenderer {
         this.renderer.shadowMap.enabled = tier.shadowMap > 0;
         this.renderer.shadowMap.autoUpdate = false;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
-        this.composer = new EffectComposer(this.renderer);
-        this.composer.renderTarget1.samples = this.composer.renderTarget2.samples = tier.msaa;
-        this.composer.addPass(new RenderPass(this.scene, this.camera));
-        if (tier.premium) {
-            // Contact shadows in the creases between cells and micro voxels.
-            const ao = new GTAOPass(this.scene, this.camera);
-            ao.blendIntensity = 0.85;
-            ao.updateGtaoMaterial({ radius: 0.7, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 });
-            this.composer.addPass(ao);
-        }
-        if (tier.bloom)
-            this.composer.addPass(
-                new UnrealBloomPass(new THREE.Vector2(), BLOOM_STRENGTH, BLOOM_RADIUS, BLOOM_THRESHOLD)
-            );
-        if (tier.premium) {
-            this.bokeh = new BokehPass(this.scene, this.camera, { focus: 40, aperture: 0.0025, maxblur: 0.006 });
-            this.bokeh.enabled = false;
-            this.composer.addPass(this.bokeh);
-        }
-        // Tone mapping and the sRGB conversion happen once, in the final OutputPass.
-        this.composer.addPass(new OutputPass());
-        // Tiers without MSAA smooth their edges with FXAA, which expects the final sRGB image.
-        if (!tier.msaa) this.composer.addPass(new FXAAPass());
-        this.renderer.toneMapping = THREE.NeutralToneMapping;
-        this.renderer.toneMappingExposure = EXPOSURE;
+        ({ composer: this.composer, bokeh: this.bokeh } = buildComposer(this.renderer, this.scene, this.camera, tier));
         this.renderer.setClearColor(SCENE.background);
-        this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         // Soft room reflections, so glossy voxels show highlights beyond the three lights.
         const pmrem = new THREE.PMREMGenerator(this.renderer),
             room = new RoomEnvironment();
@@ -329,6 +293,23 @@ export class AutomataRenderer {
         this.resizeObserver.observe(this.canvas);
     }
 
+    /**
+     * Build the faint backdrop clouds from a seed (the simulation's), replacing any others; nothing
+     * to do when they already come from it. Full micro detail on the premium tier, capped below it,
+     * and macro voxels only on the lowest tier. The slowest part of startup, so it has its own boot step.
+     */
+    setClouds(seed: number) {
+        if (seed === this.cloudSeed) return;
+        if (this.clouds) {
+            this.scene.remove(this.clouds);
+            disposeClouds(this.clouds);
+        }
+        const detail = this.maxLod + 1;
+        this.clouds = makeClouds(this.tier.premium ? detail : Math.min(detail, CLOUD_DETAIL_CAP), seed);
+        this.cloudSeed = seed;
+        this.scene.add(this.clouds);
+    }
+
     /** Replace the active material palette and recolor the current lattice. */
     setPalette(name: string) {
         this.palette = getPalette(name);
@@ -372,10 +353,10 @@ export class AutomataRenderer {
         this.fitShadow(n);
         let maxState = 2;
         if (!spatial) for (const s of cells) if (s > maxState) maxState = s;
-        const offset = (n - 1) / 2,
-            positionOffset = n / 2,
-            heightScale = 1 / Math.max(1, n - 1),
-            mode = spatial ? "palette" : this.colorMode;
+        const positionOffset = n / 2,
+            heightScale = 1 / Math.max(1, n - 1);
+        this.look.spatial = spatial;
+        this.look.centre = (n - 1) / 2;
 
         /** A lattice coordinate as a world coordinate (macro voxels are one unit). */
         const world = (c: number) => (c - positionOffset) / MICRO_PER_MACRO;
@@ -438,41 +419,16 @@ export class AutomataRenderer {
                     this.place(worldX, worldY, worldZ, unitScale, scale, turn);
                     target.setMatrixAt(instance, this.dummy.matrix);
                     (macro ? this.macroIndices : this.cellIndices)[instance] = i;
-                    const shade = shadeIndex(x, y, z),
-                        palette = this.palette;
-                    const tone =
-                        (heightTone(y * heightScale) + 0.28 * voxelHash(x, y, z)) *
-                        (1 - (BURIED_SHADE * around) / MAX_NEIGHBOURS) *
-                        (decaying ? 0.45 + 0.55 * age : 1);
-                    if (spatial)
-                        this.color.setHex(palette.materials[Math.min(s - 1, palette.materials.length - 1)][shade]);
-                    else if (decaying)
-                        // Decay ramp: from the fresh shade just after dying to the old one at the last state.
-                        this.color
-                            .setHex(palette.decayFresh[shade])
-                            .lerp(this.tmpColor.setHex(palette.decayOld[shade]), 1 - age);
-                    else this.color.setHex(palette.live[shade]);
-                    if (mode === "palette") this.color.offsetHSL((voxelHash(y, z, x) - 0.5) * HUE_JITTER, 0, 0);
-                    else if (s === 1 && mode === "density")
-                        this.color.lerp(this.tmpColor.setHex(SCENE.frontTint), clamp(1 - around / 18, 0, 1));
-                    else if (s === 1 && mode === "age")
-                        this.color.lerp(this.tmpColor.setHex(CELL_NEXT), 1 - Math.min(this.ages[i] / AGE_SPAN, 1));
-                    else if (s === 1 && mode === "neighbours")
-                        // Blue (isolated) through green to red (packed).
-                        this.color.setHSL(0.66 * (1 - around / MAX_NEIGHBOURS), 0.7, 0.55);
-                    else if (s === 1 && (mode === "radial" || mode === "layer")) {
-                        const r = Math.hypot(x - offset, y - offset, z - offset) / MICRO_PER_MACRO;
-                        this.color.setHSL(
-                            mode === "radial"
-                                ? 0.75 * (1 - Math.min(r / Math.max(1, offset / MICRO_PER_MACRO), 1))
-                                : (Math.floor(r / LAYER_CELLS) * LAYER_HUE) % 1,
-                            0.65,
-                            0.55
-                        );
-                    }
-                    // The other modes colour by a measure, so vary lightness rather than hue.
-                    if (mode !== "palette") this.color.offsetHSL(0, 0, (voxelHash(y, z, x) - 0.5) * LIGHT_JITTER);
-                    this.color.multiplyScalar(tone);
+                    const look = this.look;
+                    look.x = x;
+                    look.y = y;
+                    look.z = z;
+                    look.state = s;
+                    look.around = around;
+                    look.decayAge = age;
+                    look.survived = this.ages[i];
+                    look.height = y * heightScale;
+                    cellColor(this.color, this.palette, this.colorMode, look);
                     if (animate && s === 1 && prev[i] !== 1) {
                         const { r, g, b } = this.color;
                         this.moving.push(instance, worldX, worldY, worldZ, 1, unitScale, r, g, b, turn);
@@ -484,7 +440,7 @@ export class AutomataRenderer {
                     if (decaying) {
                         this.place(worldX, worldY, worldZ, unitScale, scale * 1.27);
                         this.decayMesh.setMatrixAt(glowCount, this.dummy.matrix);
-                        this.color.setHex(palette.glow).multiplyScalar(0.4 + 0.6 * age);
+                        this.color.setHex(this.palette.glow).multiplyScalar(0.4 + 0.6 * age);
                         this.decayMesh.setColorAt(glowCount, this.color);
                         glowCount++;
                     }
@@ -536,6 +492,7 @@ export class AutomataRenderer {
     /** Select a detail level for the current camera distance and render the scene. */
     render() {
         this.updateCamera();
+        this.clouds?.position.copy(this.camera.position);
         const radius = this.controls.radius;
         let lod = Math.min(radius > 35 ? 0 : radius > 16 ? 1 : 2, this.maxLod);
         // Big lattices step down a level of detail to stay within the tier's triangle budget.
@@ -655,6 +612,7 @@ export class AutomataRenderer {
         this.reflector?.geometry.dispose();
         this.reflector?.dispose();
         this.backdrop.dispose();
+        if (this.clouds) disposeClouds(this.clouds);
         this.renderer.dispose();
         (this.decayMesh.material as THREE.Material).dispose();
         this.envMap.dispose();
@@ -810,16 +768,6 @@ export class AutomataRenderer {
 /** A voxel's quarter turn about y (0..3), so neighbours don't all share one notch pattern. */
 function quarterTurn(x: number, y: number, z: number) {
     return Math.floor(voxelHash(z, x, y) * 4);
-}
-
-/** Which of a palette colour's SHADES shades a voxel takes (fixed by its position). */
-function shadeIndex(x: number, y: number, z: number) {
-    return Math.floor(voxelHash(y * 3 + 1, z * 5 + 2, x * 7 + 3) * SHADES);
-}
-
-/** Brightness by height (0 at the floor, 1 at the top), so the lattice reads lighter upward. */
-function heightTone(height: number) {
-    return HEIGHT_BASE + HEIGHT_SHADE * height;
 }
 
 /** Mark instanced meshes' matrices and colours for re-upload. */

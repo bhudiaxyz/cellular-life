@@ -32,7 +32,7 @@ import { SEED_KINDS, SIMULATION_MODES } from "../sim/seeds";
 import { DEFAULT_LATTICE, LATTICE_STEP, MAX_LATTICE, MICRO_PER_MACRO, MIN_LATTICE } from "../sim/lattice";
 import { MATERIAL_ID, type Material } from "../sim/reactions";
 import type { SectionSpec } from "../components/control-panel";
-import { COLOR_MODES } from "../render/renderer";
+import { COLOR_MODES } from "../render/cell-colors";
 import { NAME_MAX } from "../store/user-presets";
 import { COMPUTE_MODES } from "../state/simulation-session";
 
@@ -251,7 +251,7 @@ export const WORLD_CONTROLS: readonly SectionSpec[] = [
     {
         title: "Seeds & export",
         help: [
-            "**Import seed / Export JSON**: load or save the lattice with every setting. **Export standalone seed HTML** saves a page that shows the seed on its own.",
+            "**Import seed / Export JSON**: load or save the lattice with every setting and its seed number. **Export standalone seed HTML** saves a page that shows the seed on its own.",
             "**Save PNG**: downloads the current view as an image.",
             "**Copy link**: copies a link that opens the same rule, neighbourhood, boundary and size (the cells themselves aren't in it: use JSON export for those).",
         ],

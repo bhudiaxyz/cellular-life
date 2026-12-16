@@ -26,7 +26,7 @@ import { bindSeedFiles, type SeedFileActions } from "../store/seed-files";
 import { decodeRuleLink, type RuleLink } from "../store/rule-link";
 import { deleteUserPreset, loadUserPresets, saveUserPreset } from "../store/user-presets";
 import { showMessageDialog } from "../components/message-dialog";
-import type { SeedData } from "../sim/seeds";
+import { DEFAULT_SEED, type SeedData } from "../sim/seeds";
 
 /** Idle: ms the loop keeps drawing after the last input or generation, before it stops. */
 const SETTLE_MS = 1500;
@@ -49,6 +49,8 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
     private changedAt = 0;
     /** The simulation was running when the tab was hidden; resume it on return. */
     private resumeOnShow = false;
+    /** The seed number the backdrop clouds follow (see reshapeClouds). */
+    private cloudSeed = NaN;
     private firstFrameReady: (() => void) | null = null;
     private readonly firstFrame = new Promise<void>((resolve) => {
         this.firstFrameReady = resolve;
@@ -74,6 +76,9 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
             this.view = new SimulationView(this.renderer);
             this.session.onChange = (state) => {
                 this.view?.update(state);
+                // A new seed brings its own clouds; cells not from a seed (cleared, imported) keep the current ones.
+                if (state.seedNumber !== null && state.seedNumber !== this.cloudSeed)
+                    this.reshapeClouds(state.seedNumber);
                 this.wake();
             };
             this.session.onComputeStatus = (status) => this.view?.setComputeStatus(status);
@@ -84,13 +89,15 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
             this.view.populatePalettes(this.renderer.getPaletteNames());
             for (const preset of loadUserPresets()) this.view.addPresetOption(preset.name);
             await this.boot.showStep(1);
+            this.renderer.setClouds(this.session.snapshot.seedNumber ?? DEFAULT_SEED);
+            await this.boot.showStep(2);
             this.session.initializeSeed();
             // A shared link (Copy link) opens with its rule, neighbourhood, boundary and size.
             const link = decodeRuleLink(location.hash);
             if (link) this.applyLink(link);
             this.view.setRule(this.session.snapshot.rule);
             this.session.setGpu(null);
-            await this.boot.showStep(2);
+            await this.boot.showStep(3);
             void WebGPUAutomata.create()
                 .then((backend) => {
                     if (this.destroyed) {
@@ -103,10 +110,10 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
                     console.warn("WebGPU initialization failed; using CPU.", error);
                     if (!this.destroyed) this.session.setGpu(null);
                 });
-            await this.boot.showStep(3);
+            await this.boot.showStep(4);
             this.wake();
             await this.firstFrame;
-            await this.boot.showStep(4);
+            await this.boot.showStep(5);
             this.ready = true;
             this.boot.complete();
         } catch (error) {
@@ -211,6 +218,21 @@ export class CellularLifeApp implements ControlActions, SeedFileActions {
     importData(data: SeedData) {
         this.session.loadData(data);
         this.view?.applySeed(data, this.session.snapshot);
+    }
+
+    /**
+     * Rebuild the backdrop clouds from a new seed's number, after the frame showing the new lattice
+     * (the build takes a few hundred ms), and only for the latest seed when several come quickly.
+     */
+    private reshapeClouds(seed: number) {
+        this.cloudSeed = seed;
+        requestAnimationFrame(() =>
+            setTimeout(() => {
+                if (this.destroyed || seed !== this.cloudSeed) return;
+                this.renderer?.setClouds(seed);
+                this.wake();
+            })
+        );
     }
 
     /** Return the initialized renderer or throw if startup has not created it. */

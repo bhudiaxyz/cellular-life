@@ -43,6 +43,11 @@ export interface TopBarSpec {
     buttons: readonly IconButtonSpec[];
 }
 
+/** Upper-case a label but keep the micro sign µ (toUpperCase would turn it into a Greek capital Μ). */
+export function upper(label: string) {
+    return label.replace(/[^µ]+/g, (part) => part.toUpperCase());
+}
+
 /** Replace the host's content with the brand, readouts and buttons. */
 export function buildTopBar(host: HTMLElement, spec: TopBarSpec) {
     const brand = make("a", "brand");
@@ -59,7 +64,7 @@ export function buildTopBar(host: HTMLElement, spec: TopBarSpec) {
         if (readout.title) stat.title = readout.title;
         const value = make("strong", "", readout.initial);
         value.id = readout.id;
-        stat.append(make("small", "", readout.label.toUpperCase()), value);
+        stat.append(make("small", "", upper(readout.label)), value);
         stats.append(stat);
     }
 

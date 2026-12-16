@@ -62,7 +62,9 @@ src/components/   5  generic UI: dom.ts (element lookup and creation, full scree
                      control-panel.ts, top-bar.ts and help-pages.ts (build UI from specs)
 src/store/        6  load / save: seed-files.ts (seed JSON, standalone HTML, PNG, Copy link),
                      rule-link.ts (share-link URL hash), user-presets.ts (presets in localStorage)
-src/render/       7  three.js: renderer.ts, voxel.ts (mesher, 3³ macro grouping),
+src/render/       7  three.js: renderer.ts, cell-colors.ts (colour modes and per-voxel colour),
+                     post-processing.ts (the tier's pass chain), clouds.ts (faint backdrop
+                     voxel clouds), voxel.ts (mesher, 3³ macro grouping),
                      orbit-controls.ts, palettes.ts, tier.ts (GPU tier detection and quality settings)
 src/ui/           8  UI as data, no DOM: world-controls.ts, top-bar.ts, help.ts (the specs the
                      components build)
@@ -178,7 +180,8 @@ shading so its 27 micro voxels read as tiles; each voxel also gets a quarter tur
 ## 10. Startup
 
 `index.html` keeps the app shell inert while the splash is visible. `BootScreen`
-(`features/splash.ts`) reports startup stages; `CellularLifeApp` creates the renderer, initializes the seed, requests optional WebGPU
+(`features/splash.ts`) reports startup stages; `CellularLifeApp` creates the renderer, builds the backdrop clouds in a step of their own (the
+slowest part of startup, so the progress bar moves while they form), initializes the seed, requests optional WebGPU
 support, and completes startup after the first rendered frame. Before the renderer is created,
 `detectTier()` (`src/render/tier.ts`) probes WebGL 2 and classifies the GPU; without WebGL 2, boot
 fails with a visible message. `?tier=high|mobile-high|mid|low|very-low` forces a tier for testing.
@@ -253,8 +256,10 @@ stepping, and the simulation resumes when the tab is shown again.
 
 ## 14. Retained modules
 
-`src/lib/noise.ts` and `src/sim/world.ts` (the chunked world) are covered by checks but not used by
-the app yet. Verify imports and callers before treating them as active architecture.
+`src/sim/world.ts` (the chunked world) is covered by checks but not used by the app yet. Verify
+imports and callers before treating it as active architecture. `src/lib/noise.ts` is active: noise3
+and fbm (octaves, lacunarity, gain) carve and shade the backdrop clouds (`src/render/clouds.ts`),
+which stay faint, depth-shaded background so they never compete with the simulation.
 
 ## 15. Browser lifecycle
 

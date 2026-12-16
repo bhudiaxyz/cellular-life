@@ -31,6 +31,8 @@ import {
 } from "../sim/rules";
 import {
     DEFAULT_DENSITY,
+    DEFAULT_SEED,
+    SEED_LIMIT,
     makeSeed,
     mirrorSeed,
     exportSeed,
@@ -64,6 +66,11 @@ export interface SimulationState {
     program: Program | null;
     density: number;
     seedKind: SeedKind;
+    /**
+     * The number the current seed was generated from (the backdrop clouds are built from it too);
+     * null when the cells didn't come from a generated seed (cleared, or imported without one).
+     */
+    seedNumber: number | null;
     /** The "box" seed's fill and half-edge, from the last preset that carried its own seed. */
     boxSeed: PresetSeed;
     /** The last generation's change (cells born and died) and its compute time; null at a seed. */
@@ -107,6 +114,7 @@ export class SimulationSession {
         program: null,
         density: DEFAULT_DENSITY,
         seedKind: "sphere",
+        seedNumber: DEFAULT_SEED,
         boxSeed: { density: 0.3, radius: 5 },
         lastStep: null,
         mirror: false,
@@ -164,6 +172,7 @@ export class SimulationSession {
     /** Clear the lattice and reset its generation counter. */
     reset() {
         this.pause();
+        this.state.seedNumber = null;
         this.startFrom(new Uint8Array(this.state.size ** 3));
     }
 
@@ -180,7 +189,7 @@ export class SimulationSession {
     /** Generate a randomized seed and reset the generation counter. */
     reseed() {
         this.pause();
-        this.startFrom(this.newSeed(Math.floor(Math.random() * 0xffffffff)));
+        this.startFrom(this.newSeed(Math.floor(Math.random() * SEED_LIMIT)));
     }
 
     /** Apply a named preset, returning null when no preset matches. */
@@ -304,6 +313,7 @@ export class SimulationSession {
             maskName: state.maskName,
             neighbourMask: state.maskName === "custom" ? state.customMask : undefined,
             programSource: state.program?.source,
+            seedNumber: state.seedNumber ?? undefined,
         };
     }
 
@@ -317,6 +327,7 @@ export class SimulationSession {
         this.state.lastStep = null;
         this.clearStability();
         this.seed = this.state.cells.slice();
+        this.state.seedNumber = data.seedNumber ?? null;
         if (data.ruleConfig) this.state.rule = copyRule(data.ruleConfig);
         // An unknown (renamed or removed) preset name loads the default preset.
         else this.state.rule = copyRule(findPreset(data.rule) ?? PRESETS[0]);
@@ -340,8 +351,12 @@ export class SimulationSession {
         this.gpu = null;
     }
 
-    /** A seed of the selected kind at the current size; "box" uses the preset's fill and half-edge. */
-    private newSeed(seed?: number) {
+    /**
+     * A seed of the selected kind at the current size, generated from `seed` (recorded as the
+     * state's seedNumber); "box" uses the preset's fill and half-edge.
+     */
+    private newSeed(seed = DEFAULT_SEED) {
+        this.state.seedNumber = seed;
         const { size, seedKind, density, boxSeed } = this.state;
         const radius = boxSeed.relative ? (boxSeed.radius * size) / 2 : boxSeed.radius;
         const cells =
